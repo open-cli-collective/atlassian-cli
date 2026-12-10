@@ -28,8 +28,8 @@ func TestNew(t *testing.T) {
 			t.Error("AuthHeader should start with 'Basic '")
 		}
 
-		if c.HTTPClient.Timeout != DefaultTimeout {
-			t.Errorf("Timeout = %v, want %v", c.HTTPClient.Timeout, DefaultTimeout)
+		if c.httpClient.Timeout != DefaultTimeout {
+			t.Errorf("Timeout = %v, want %v", c.httpClient.Timeout, DefaultTimeout)
 		}
 	})
 
@@ -53,8 +53,8 @@ func TestNew(t *testing.T) {
 
 		c := New("https://example.atlassian.net", "user@example.com", "token", opts)
 
-		if c.HTTPClient.Timeout != 90*time.Second {
-			t.Errorf("Timeout = %v, want 90s", c.HTTPClient.Timeout)
+		if c.httpClient.Timeout != 90*time.Second {
+			t.Errorf("Timeout = %v, want 90s", c.httpClient.Timeout)
 		}
 
 		if !c.Verbose {
@@ -71,10 +71,10 @@ func TestNew(t *testing.T) {
 		a := New("https://example.atlassian.net", "user@example.com", "token", nil)
 		b := New("https://example.atlassian.net", "user@example.com", "token", nil)
 
-		if a.HTTPClient.Transport == nil || a.HTTPClient.Transport == http.DefaultTransport {
+		if a.httpClient.Transport == nil || a.httpClient.Transport == http.DefaultTransport {
 			t.Error("Transport should not be http.DefaultTransport")
 		}
-		if a.HTTPClient.Transport == b.HTTPClient.Transport {
+		if a.httpClient.Transport == b.httpClient.Transport {
 			t.Error("each Client should have its own Transport")
 		}
 	})
@@ -224,8 +224,8 @@ func TestClient_Do(t *testing.T) {
 
 		// Create client with a DIFFERENT base URL
 		c := New("https://different-host.example.com", "user@example.com", "token", nil)
-		// Override HTTPClient to use test server
-		c.HTTPClient = server.Client()
+		// Override httpClient to use test server
+		c.httpClient = server.Client()
 
 		// Pass an absolute URL - should ignore BaseURL and use this directly
 		absoluteURL := server.URL + "/custom/endpoint"

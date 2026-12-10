@@ -44,6 +44,21 @@ func TestClient_Send_ErrorHidesSignedURL(t *testing.T) {
 	}
 }
 
+func TestClient_Send_ErrorHidesInvalidRedirect(t *testing.T) {
+	t.Parallel()
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "https://media.example.com/%zz?token=signed-url-token")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer site.Close()
+
+	c := New(site.URL, "user@example.com", "token", nil)
+	_, err := c.Get(context.Background(), "/")
+	if err == nil || strings.Contains(err.Error(), "signed-url-token") {
+		t.Errorf("want an error without the token, got: %v", err)
+	}
+}
+
 func TestClient_Do_ErrorHidesQuery(t *testing.T) {
 	t.Parallel()
 	dead := httptest.NewServer(nil)

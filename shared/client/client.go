@@ -23,8 +23,8 @@ type Client struct {
 	// AuthHeader is the pre-computed Authorization header value.
 	AuthHeader string
 
-	// HTTPClient is the underlying HTTP client.
-	HTTPClient *http.Client
+	// httpClient is reached through Send, which keeps secrets out of its errors.
+	httpClient *http.Client
 
 	// Verbose enables request/response logging.
 	Verbose bool
@@ -61,7 +61,7 @@ func New(baseURL, email, apiToken string, opts *Options) *Client {
 	return &Client{
 		BaseURL:    baseURL,
 		AuthHeader: authHeader,
-		HTTPClient: &http.Client{
+		httpClient: &http.Client{
 			Timeout:   timeout,
 			Transport: newTransport(),
 		},

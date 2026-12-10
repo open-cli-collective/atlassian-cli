@@ -61,7 +61,6 @@ func TestGetDevelopment_DeduplicatesPullRequests(t *testing.T) {
 
 	client, err := New(ClientConfig{URL: server.URL, Email: "t@t.com", APIToken: "tok"})
 	testutil.RequireNoError(t, err)
-	client.HTTPClient = server.Client()
 
 	development, err := client.GetDevelopment(context.Background(), "PROJ-123")
 	testutil.RequireNoError(t, err)
@@ -165,7 +164,6 @@ func TestGetDevelopment_PagesGraphStorePullRequests(t *testing.T) {
 
 	client, err := New(ClientConfig{URL: server.URL, Email: "t@t.com", APIToken: "tok"})
 	testutil.RequireNoError(t, err)
-	client.HTTPClient = server.Client()
 
 	development, err := client.GetDevelopment(context.Background(), "PROJ-123")
 	testutil.RequireNoError(t, err)
@@ -245,7 +243,6 @@ func TestGetDevelopment_FallsBackToTruncatedDevStatus(t *testing.T) {
 
 			client, err := New(ClientConfig{URL: server.URL, Email: "t@t.com", APIToken: "tok"})
 			testutil.RequireNoError(t, err)
-			client.HTTPClient = server.Client()
 
 			development, err := client.GetDevelopment(context.Background(), "PROJ-123")
 			testutil.RequireNoError(t, err)
@@ -284,7 +281,6 @@ func TestGetDevelopment_DevStatusRepositoryIsPerPullRequest(t *testing.T) {
 
 	client, err := New(ClientConfig{URL: server.URL, Email: "t@t.com", APIToken: "tok"})
 	testutil.RequireNoError(t, err)
-	client.HTTPClient = server.Client()
 
 	development, err := client.GetDevelopment(context.Background(), "PROJ-123")
 	testutil.RequireNoError(t, err)

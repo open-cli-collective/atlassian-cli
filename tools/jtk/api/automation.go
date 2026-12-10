@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+
+	"github.com/open-cli-collective/atlassian-go/client"
 )
 
 // ListAutomationRules returns summaries of all automation rules.
@@ -126,7 +128,7 @@ func (c *Client) UpdateAutomationRule(ctx context.Context, ruleID string, ruleJS
 	}
 
 	urlStr := fmt.Sprintf("%s/rule/%s", base, url.PathEscape(ruleID))
-	_, err = c.Put(ctx, urlStr, ruleJSON)
+	_, err = c.Put(client.WithSecretBody(ctx), urlStr, ruleJSON)
 	if err != nil {
 		return fmt.Errorf("updating automation rule %s: %w", ruleID, err)
 	}
@@ -144,7 +146,7 @@ func (c *Client) CreateAutomationRule(ctx context.Context, ruleJSON json.RawMess
 	}
 
 	urlStr := fmt.Sprintf("%s/rule", base)
-	body, err := c.Post(ctx, urlStr, ruleJSON)
+	body, err := c.Post(client.WithSecretBody(ctx), urlStr, ruleJSON)
 	if err != nil {
 		return nil, fmt.Errorf("creating automation rule: %w", err)
 	}

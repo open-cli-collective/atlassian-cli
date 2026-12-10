@@ -139,11 +139,11 @@ func (c *Client) DoWithHeaders(ctx context.Context, method, path string, body an
 	if c.Verbose {
 		_, _ = fmt.Fprintf(c.VerboseOut, "→ %s %s\n", method, url)
 		if jsonBody != nil {
-			_, _ = fmt.Fprintf(c.VerboseOut, "→ body: %s\n", truncateForLog(jsonBody))
+			_, _ = fmt.Fprintf(c.VerboseOut, "→ body: %s\n", bodyForLog(ctx, jsonBody))
 		}
 	}
 
-	resp, err := c.HTTPClient.Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
@@ -157,7 +157,7 @@ func (c *Client) DoWithHeaders(ctx context.Context, method, path string, body an
 	if c.Verbose {
 		_, _ = fmt.Fprintf(c.VerboseOut, "← %d %s\n", resp.StatusCode, http.StatusText(resp.StatusCode))
 		if resp.StatusCode >= 400 && len(respBody) > 0 {
-			_, _ = fmt.Fprintf(c.VerboseOut, "← body: %s\n", truncateForLog(respBody))
+			_, _ = fmt.Fprintf(c.VerboseOut, "← body: %s\n", bodyForLog(ctx, respBody))
 		}
 	}
 
@@ -187,6 +187,21 @@ func (c *Client) Put(ctx context.Context, path string, body any) ([]byte, error)
 // Delete performs a DELETE request.
 func (c *Client) Delete(ctx context.Context, path string) ([]byte, error) {
 	return c.Do(ctx, http.MethodDelete, path, nil)
+}
+
+type secretBodyKey struct{}
+
+// WithSecretBody marks a request whose body can hold a secret, so verbose output
+// says there was a request or response body without showing it.
+func WithSecretBody(ctx context.Context) context.Context {
+	return context.WithValue(ctx, secretBodyKey{}, true)
+}
+
+func bodyForLog(ctx context.Context, b []byte) []byte {
+	if ctx.Value(secretBodyKey{}) != nil {
+		return []byte("<not shown: it can hold secrets>")
+	}
+	return truncateForLog(b)
 }
 
 // maxVerboseBodyLog caps the bytes shown for any single body in verbose output.

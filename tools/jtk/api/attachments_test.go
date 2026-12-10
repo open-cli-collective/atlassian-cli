@@ -364,6 +364,27 @@ func TestDownloadAttachment_ToDirectory(t *testing.T) {
 	testutil.Equal(t, downloaded, content)
 }
 
+func TestDownloadAttachment_ErrorHidesSignedURL(t *testing.T) {
+	t.Parallel()
+	media := httptest.NewServer(nil)
+	media.Close()
+	server := httptest.NewServer(http.RedirectHandler(media.URL+"/file/abc?token=signed-url-token", http.StatusFound))
+	defer server.Close()
+
+	client, err := New(ClientConfig{
+		URL:      server.URL,
+		Email:    "test@example.com",
+		APIToken: "token",
+	})
+	testutil.RequireNoError(t, err)
+
+	att := &Attachment{Filename: "test.txt", Content: server.URL + "/attachment/content"}
+	err = client.DownloadAttachment(context.Background(), att, t.TempDir())
+	testutil.RequireError(t, err)
+	testutil.Contains(t, err.Error(), media.URL+"/file/abc")
+	testutil.NotContains(t, err.Error(), "signed-url-token")
+}
+
 func TestDownloadAttachment_NilAttachment(t *testing.T) {
 	t.Parallel()
 	client, _ := New(ClientConfig{

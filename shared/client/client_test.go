@@ -370,6 +370,31 @@ func TestClient_VerboseLogsRequestBody(t *testing.T) {
 	}
 }
 
+func TestClient_VerboseHidesSecretBodies(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"echo":"response-secret"}`))
+	}))
+	defer server.Close()
+
+	verboseOut := &bytes.Buffer{}
+	c := New(server.URL, "user@example.com", "token", &Options{Verbose: true, VerboseOut: verboseOut})
+	_, _ = c.Post(WithSecretBody(context.Background()), "/api/test", map[string]string{"key": "request-secret"})
+
+	output := verboseOut.String()
+	for _, want := range []string{"→ POST", "→ body: <not shown", "← 400", "← body: <not shown"} {
+		if !strings.Contains(output, want) {
+			t.Errorf("expected %q in verbose output, got: %v", want, output)
+		}
+	}
+	for _, secret := range []string{"request-secret", "response-secret"} {
+		if strings.Contains(output, secret) {
+			t.Errorf("verbose output shows %q: %v", secret, output)
+		}
+	}
+}
+
 func TestClient_VerboseSkipsBodyWhenNil(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

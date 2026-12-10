@@ -116,7 +116,7 @@ func (c *Client) StartPDFExport(ctx context.Context, pageID string) (*PDFExport,
 	req.Header.Set("Authorization", c.GetAuthHeader())
 	req.Header.Set("X-Atlassian-Token", "no-check")
 
-	resp, err := c.GetHTTPClient().Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return nil, fmt.Errorf("starting export: %w", err)
 	}
@@ -267,7 +267,7 @@ func (c *Client) getExportResource(ctx context.Context, rawURL string) (*http.Re
 		req.Header.Set("Authorization", c.GetAuthHeader())
 	}
 
-	resp, err := c.GetHTTPClient().Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +284,8 @@ func (c *Client) resolveExportURL(rawURL string) (string, bool, error) {
 	}
 	ref, err := url.Parse(rawURL)
 	if err != nil {
-		return "", false, fmt.Errorf("parsing export URL: %w", err)
+		// err quotes the URL, which can be a signed one.
+		return "", false, errors.New("parsing export URL: not a valid URL")
 	}
 
 	resolved := base.ResolveReference(ref)

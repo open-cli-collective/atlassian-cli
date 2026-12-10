@@ -85,7 +85,7 @@ func (r *redactor) container(raw []byte, key string, secret bool) ([]byte, error
 				return nil, err
 			}
 			childKey, _ = token.(string)
-			childSecret = secret || secretNamePattern.MatchString(childKey) || strings.EqualFold(childKey, "headers") ||
+			childSecret = secret || secretNamePattern.MatchString(childKey) || strings.HasSuffix(strings.ToLower(childKey), "headers") ||
 				labeledSecret && (childKey == "value" || childKey == "query")
 		}
 		var child json.RawMessage

@@ -252,6 +252,29 @@ func TestClient_OpenPDFExport_RejectsNonPDF(t *testing.T) {
 	testutil.True(t, errors.Is(err, ErrExportNotPDF), "want ErrExportNotPDF, got "+err.Error())
 }
 
+func TestClient_OpenPDFExport_ErrorHidesSignedURL(t *testing.T) {
+	t.Parallel()
+	media := httptest.NewServer(nil)
+	media.Close()
+
+	for name, result := range map[string]string{
+		"unreachable": media.URL + "/file/abc?token=signed-url-token",
+		"unparseable": "https://media.example.com/%zz?token=signed-url-token",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			client := NewClient("https://example.atlassian.net/wiki", "user@example.com", "token")
+			_, err := client.OpenPDFExport(
+				context.Background(),
+				&PDFExport{TaskID: exportTaskID, V3: true},
+				&PDFExportProgress{Result: result},
+			)
+			testutil.RequireError(t, err)
+			testutil.NotContains(t, err.Error(), "signed-url-token")
+		})
+	}
+}
+
 func TestClient_OpenPDFExport_NoResult(t *testing.T) {
 	t.Parallel()
 	client := NewClient("https://example.atlassian.net/wiki", "user@example.com", "token")

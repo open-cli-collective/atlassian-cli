@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/open-cli-collective/atlassian-go/auth"
@@ -48,11 +47,6 @@ func NewBearerClient(apiToken, cloudID string) (*Client, error) {
 	return &Client{
 		Client: client.New(gatewayBase, "", "", opts),
 	}, nil
-}
-
-// GetHTTPClient returns the underlying HTTP client for custom requests.
-func (c *Client) GetHTTPClient() *http.Client {
-	return c.HTTPClient
 }
 
 // GetBaseURL returns the base URL.

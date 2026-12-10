@@ -155,7 +155,7 @@ These flags are available on all commands:
 | `--fulltext` | | `false` | Disable truncation of descriptions, comments, and history values |
 | `--id` | | `false` | Emit only the primary identifier (takes precedence over `--fulltext`) |
 | `--no-color` | | `false` | Disable colored output |
-| `--verbose` | `-v` | `false` | Log each request's method/URL, JSON body, status, and any 4xx/5xx response body (each capped at 4 KB). Useful for diagnosing opaque Jira errors like `INVALID_INPUT`. |
+| `--verbose` | `-v` | `false` | Log each request's method/URL, JSON body, status, and any 4xx/5xx response body (each capped at 4 KB); `automation create` and `update` leave the bodies out, because a rule can hold secrets. Useful for diagnosing opaque Jira errors like `INVALID_INPUT`. |
 | `--help` | `-h` | | Show help for command |
 | `--version` | | | Show version (root command only) |
 

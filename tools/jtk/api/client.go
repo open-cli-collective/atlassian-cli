@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
-	"net/http"
 	neturl "net/url"
 	"strings"
 	"sync"
@@ -175,11 +174,6 @@ func buildURL(base string, params map[string]string) string {
 // IssueURL returns the web URL for an issue
 func (c *Client) IssueURL(issueKey string) string {
 	return fmt.Sprintf("%s/browse/%s", c.URL, issueKey)
-}
-
-// GetHTTPClient returns the underlying HTTP client for custom requests.
-func (c *Client) GetHTTPClient() *http.Client {
-	return c.HTTPClient
 }
 
 // GetAuthHeader returns the authorization header value.

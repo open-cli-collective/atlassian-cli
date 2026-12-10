@@ -179,6 +179,34 @@ func (AutomationPresenter) PresentUpdateComplete(name, uuid, state, ruleID strin
 	}
 }
 
+// PresentExportDelivered says where an exported rule went. Routes to stderr,
+// because stdout is for the rule or a --to-command command's own output.
+func (AutomationPresenter) PresentExportDelivered(ruleID, where string) *present.OutputModel {
+	return &present.OutputModel{
+		Sections: []present.Section{
+			&present.MessageSection{
+				Kind:    present.MessageSuccess,
+				Message: fmt.Sprintf("Exported automation rule %s: %s", ruleID, where),
+				Stream:  present.StreamStderr,
+			},
+		},
+	}
+}
+
+// PresentExportRedacted says that the rule on stdout is not all of it.
+func (AutomationPresenter) PresentExportRedacted(ruleID string, count int) *present.OutputModel {
+	return &present.OutputModel{
+		Sections: []present.Section{
+			&present.MessageSection{
+				Kind: present.MessageWarning,
+				Message: fmt.Sprintf("Redacted %d %s that could be a secret. For the rule as it is, run 'jtk automation export %s --to-file <path>', or --reveal to print it.",
+					count, pluralize("value", count), ruleID),
+				Stream: present.StreamStderr,
+			},
+		},
+	}
+}
+
 // PresentDeleted creates a success message for rule deletion.
 func (AutomationPresenter) PresentDeleted(ruleID string) *present.OutputModel {
 	return &present.OutputModel{

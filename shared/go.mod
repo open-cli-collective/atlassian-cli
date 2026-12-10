@@ -8,7 +8,7 @@ require (
 	github.com/byteness/keyring v1.11.0
 	github.com/fatih/color v1.18.0
 	github.com/gohugoio/hugo-goldmark-extensions/extras v0.6.0
-	github.com/open-cli-collective/cli-common v0.4.1-0.20260620115552-351effa2004b
+	github.com/open-cli-collective/cli-common v0.5.2-0.20261210161623-efd674b79fa0
 	github.com/yuin/goldmark v1.7.16
 	golang.org/x/term v0.44.0
 	gopkg.in/yaml.v3 v3.0.1

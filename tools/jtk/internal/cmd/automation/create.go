@@ -26,7 +26,7 @@ func newCreateCmd(opts *root.Options) *cobra.Command {
 The recommended workflow is to export an existing rule, modify it,
 and create a new rule from the modified JSON:
 
-  jtk auto export <source-id> > new-rule.json
+  jtk auto export <source-id> --to-file new-rule.json
   # Edit new-rule.json (change name, adjust components)
   jtk auto create --file new-rule.json
 
@@ -58,6 +58,9 @@ func runCreate(ctx context.Context, opts *root.Options, filePath string) error {
 
 	if !json.Valid(data) {
 		return fmt.Errorf("file %s does not contain valid JSON", filePath)
+	}
+	if err := refuseRedacted(filePath, data); err != nil {
+		return err
 	}
 
 	// Strip server-assigned fields that would cause conflicts on create.

@@ -7,7 +7,7 @@ toolchain go1.26.10
 require (
 	github.com/charmbracelet/huh v0.8.0
 	github.com/open-cli-collective/atlassian-go v0.0.0-00010101000000-000000000000
-	github.com/open-cli-collective/cli-common v0.4.1-0.20260620115552-351effa2004b
+	github.com/open-cli-collective/cli-common v0.5.2-0.20261210161623-efd674b79fa0
 	github.com/spf13/cobra v1.10.2
 )
 

@@ -447,7 +447,7 @@ Tests that exporting a rule and re-creating it produces structurally identical o
 
 1. **Export a known working rule:**
    ```bash
-   jtk auto export $EXISTING_AUTO_UUID > /tmp/auto-rt-source.json
+   jtk auto export $EXISTING_AUTO_UUID --to-file /tmp/auto-rt-source.json --overwrite
    ```
 
 2. **Create a copy:**

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `automation export` shows `<redacted>` in place of values that look like secrets, such as a web request's `Authorization` header or a webhook URL. `--to-file` (mode 0600) or `--to-command` delivers the rule with them and `--reveal` prints it. `automation create` and `update` refuse a file that contains `<redacted>`.
+- On macOS the API token is read through `/usr/bin/security`, so a Keychain approval lasts across upgrades. The first read can ask once to let `security` read the token; choose Always Allow. A read nobody approves fails after 60 seconds.
 - **Breaking:** Removed global `--extended` and `issues list/search --all-fields`. Use explicit `--fields`; `--fulltext` controls truncation only. ([#455](https://github.com/open-cli-collective/atlassian-cli/issues/455))
 - **Breaking:** Pagination and continuation prose now goes to stderr, keeping `--id` stdout identifier-only. `--max` is a positive single-page size; issue list/search no longer auto-exhaust pages. ([#455](https://github.com/open-cli-collective/atlassian-cli/issues/455))
 - **Breaking:** `comments list --fulltext` now preserves table shape and only disables truncation; deprecated `--no-truncate` aliases were removed. Sprint-name filters now fail closed on ambiguous or unresolved names. Automation export now validates and deterministically formats API JSON. ([#455](https://github.com/open-cli-collective/atlassian-cli/issues/455))

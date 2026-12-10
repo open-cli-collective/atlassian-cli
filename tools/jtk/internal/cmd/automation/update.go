@@ -25,7 +25,7 @@ func newUpdateCmd(opts *root.Options) *cobra.Command {
 
 IMPORTANT: Always export the current rule first before editing:
 
-  jtk auto export <rule-id> > rule.json
+  jtk auto export <rule-id> --to-file rule.json
   # Edit rule.json — only change fields you understand
   jtk auto update <rule-id> --file rule.json
 
@@ -65,6 +65,9 @@ func runUpdate(ctx context.Context, opts *root.Options, ruleID, filePath string)
 
 	if !json.Valid(data) {
 		return fmt.Errorf("file %s does not contain valid JSON", filePath)
+	}
+	if err := refuseRedacted(filePath, data); err != nil {
+		return err
 	}
 
 	client, err := opts.APIClient()

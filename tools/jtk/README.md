@@ -1256,18 +1256,30 @@ Export a rule definition as JSON.
 ```bash
 jtk automation export 123
 jtk automation export 123 --compact
-jtk automation export 123 > rule-backup.json
+jtk automation export 123 --to-file rule-backup.json
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--compact` | `false` | Output whitespace-normalized minified JSON |
+| `--reveal` | `false` | Print the rule with its secrets |
+| `--to-file` | | Write the rule with its secrets to a new file, mode 0600 |
+| `--overwrite` | `false` | Let `--to-file` replace an existing file |
+| `--to-command` | | Run a shell command with the rule and its secrets on its stdin |
 
 **Arguments:**
 - `<rule-id>` - The rule ID (**required**)
 
 > Note: Output is always JSON — this is the only resource command that emits JSON directly (the control-plane `set-credential --json` envelope is the other exception).
 > Invalid JSON returned by the API fails with empty stdout.
+
+A rule can hold secrets. Stdout shows `<redacted>` in place of:
+
+- header values
+- values whose key or name says they are secret (`token`, `password`, `apiKey` and similar), including in a request body
+- the userinfo and query of a URL, and the path of a webhook URL
+
+A value that is only a smart value, such as `{{webResponse.body.token}}`, stays. Stderr says how many values were replaced, and says nothing when there were none. It goes by names and shapes, so it can miss a secret or hide something that is not one.
 
 ---
 
@@ -1306,7 +1318,7 @@ jtk automation update 123 --file updated-rule.json
 **Arguments:**
 - `<rule-id>` - The rule ID (**required**)
 
-> Tip: Use `jtk automation export` to get the current definition before editing.
+> Tip: Use `jtk automation export <rule-id> --to-file rule.json` to get the current definition before editing. `create` and `update` refuse a file that has `<redacted>` in it.
 
 ---
 

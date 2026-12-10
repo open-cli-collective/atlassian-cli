@@ -23,6 +23,7 @@
 
 ### Changed
 
+- On macOS the API token is read through `/usr/bin/security`, so a Keychain approval lasts across upgrades. The first read can ask once to let `security` read the token; choose Always Allow. A read nobody approves fails after 60 seconds.
 - Search is global unless `--space` is explicit, raw CQL conflicts are rejected, attachment/search limits must be positive, and `page view --full` now emits its documented metadata ([#455](https://github.com/open-cli-collective/atlassian-cli/issues/455))
 - `page view`, `page create`, and `page edit` now use `--body-format markdown|adf|xhtml`; removed `--raw`, `--storage`, and `--no-markdown`, made editor buffers representation-safe, and made Markdown conversion fail closed ([#455](https://github.com/open-cli-collective/atlassian-cli/issues/455))
 - Improved init and config test UX with user details display ([#56](https://github.com/open-cli-collective/atlassian-cli/pull/56))

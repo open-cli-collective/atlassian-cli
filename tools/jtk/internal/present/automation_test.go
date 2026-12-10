@@ -136,6 +136,23 @@ func TestAutomationPresenter_PresentNoChange(t *testing.T) {
 	}
 }
 
+func TestAutomationPresenter_PresentExportRedacted(t *testing.T) {
+	t.Parallel()
+	for count, want := range map[int]string{
+		1: "Redacted 1 value that could be a secret. For the rule as it is, run 'jtk automation export rule-1 --to-file <path>', or --reveal to print it.",
+		2: "Redacted 2 values that could be a secret. For the rule as it is, run 'jtk automation export rule-1 --to-file <path>', or --reveal to print it.",
+	} {
+		model := AutomationPresenter{}.PresentExportRedacted("rule-1", count)
+		msg := model.Sections[0].(*present.MessageSection)
+		if msg.Message != want {
+			t.Errorf("got %q, want %q", msg.Message, want)
+		}
+		if msg.Stream != present.StreamStderr {
+			t.Errorf("Stream = %v, want stderr", msg.Stream)
+		}
+	}
+}
+
 func TestSummarizeComponents(t *testing.T) {
 	t.Parallel()
 

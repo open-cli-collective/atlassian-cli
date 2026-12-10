@@ -359,6 +359,7 @@ jtk fields list --custom-fields --id
 | 9 | `jtk auto get $AUTO_UUID --show-components` | Flat table: # \| COMPONENT \| TYPE |
 | 10 | `jtk auto export $AUTO_UUID \| jq .` | Pretty-printed valid JSON (top-level keys: `rule`, `connections`) |
 | 11 | `jtk auto export $AUTO_UUID --compact` | Single-line JSON |
+| 12 | `jtk auto export $AUTO_UUID --to-file /tmp/auto-export.json --overwrite` | Empty stdout; one line on stderr; the file has mode 0600 |
 
 ---
 
@@ -985,7 +986,7 @@ Run these steps in order. All mutations operate on a **copy** of a real rule —
 
 1. **Export a rule:**
    ```bash
-   jtk auto export $AUTO_UUID > /tmp/auto-source.json
+   jtk auto export $AUTO_UUID --to-file /tmp/auto-source.json --overwrite
    ```
 
 2. **Strip UUID and rename** (the API rejects duplicate UUIDs):
@@ -1056,7 +1057,7 @@ Run these steps in order. All mutations operate on a **copy** of a real rule —
 
 8. **Export the copy:**
    ```bash
-   jtk auto export $TEST_AUTO_UUID > /tmp/auto-rt.json
+   jtk auto export $TEST_AUTO_UUID --to-file /tmp/auto-rt.json --overwrite
    ```
 
 9. **Update with no changes (round-trip):**
@@ -1395,7 +1396,7 @@ Verify each alias produces the same output as the full command:
 #### Users Read-Only (Section 7)
 
 #### Automation Read-Only (Section 8)
-- [ ] `auto export` (pretty JSON, compact JSON)
+- [ ] `auto export` (pretty JSON, compact JSON, `--to-file`)
 
 #### Fields Read-Only (Section 9)
 - [ ] `fields show` (detail, `--id`, 404)

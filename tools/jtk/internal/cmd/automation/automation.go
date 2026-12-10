@@ -22,7 +22,7 @@ Rule components (triggers, conditions, actions) use undocumented schemas.
 RECOMMENDED WORKFLOW for editing rules:
   1. jtk auto list                        # Find the rule
   2. jtk auto get <id>                    # Understand it
-  3. jtk auto export <id> > rule.json     # Export for editing
+  3. jtk auto export <id> --to-file rule.json # Export for editing
   4. # Edit rule.json carefully
   5. jtk auto update <id> --file rule.json # Apply changes
 

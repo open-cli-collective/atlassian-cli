@@ -380,7 +380,7 @@ jtk issues field-options priority
 # Automation rules
 jtk automation list
 jtk automation get 123
-jtk automation export 123 > rule-backup.json
+jtk automation export 123 --to-file rule-backup.json
 jtk automation create --file rule.json
 jtk automation enable 123
 ```

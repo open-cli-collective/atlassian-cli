@@ -1277,7 +1277,7 @@ A rule can hold secrets. Stdout shows `<redacted>` in place of:
 
 - header values
 - values whose key or name says they are secret (`token`, `password`, `apiKey` and similar), including in a request body
-- the userinfo and query of a URL, and the path of a webhook URL
+- the userinfo and query of a URL, and the path of one that looks like a webhook, a bot API or a key
 
 A value that is only a smart value, such as `{{webResponse.body.token}}`, stays. Stderr says how many values were replaced, and says nothing when there were none. It goes by names and shapes, so it can miss a secret or hide something that is not one.
 

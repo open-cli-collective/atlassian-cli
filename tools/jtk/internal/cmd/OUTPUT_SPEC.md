@@ -420,7 +420,7 @@ Description: Creates Tasks when a new Onboarding Epic is created
 
 **`automation export <id>`:** validates and emits the rule definition as pretty-printed JSON to stdout. `--compact` emits whitespace-normalized minified JSON. Invalid API JSON is an error and emits nothing. This command bypasses the global flag system.
 
-A value that looks like a secret prints as `<redacted>`, and one line on stderr says how many there are and how to get them; a rule with none prints as it is, with nothing on stderr. `--to-file <path>` (mode 0600) and `--to-command <command>` deliver the rule with its secrets, which is the round-trip format consumed by `automation create --file` and `automation update --file`, and leave stdout empty; `--reveal` prints it. `create` and `update` refuse a file that contains `<redacted>`.
+A value that looks like a secret prints as `<redacted>`, and one line on stderr says how many there are and how to get them; a rule with none prints as it is, with nothing on stderr. `--to-file <path>` (mode 0600) and `--to-command <command>` deliver the rule with its secrets, which is the round-trip format consumed by `automation create --file` and `automation update --file`; jtk then writes nothing to stdout itself, but a `--to-command` command's own output goes there. `--reveal` prints the rule. `create` and `update` refuse a file that contains `<redacted>`.
 
 ### `dashboards`
 

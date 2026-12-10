@@ -460,7 +460,7 @@ Tests that exporting a rule and re-creating it produces structurally identical o
 
 3. **Export the copy:**
    ```bash
-   jtk auto export $RT_UUID > /tmp/auto-rt-copy.json
+   jtk auto export $RT_UUID --to-file /tmp/auto-rt-copy.json --overwrite
    ```
 
 4. **Compare structures** (ignoring server-assigned IDs):

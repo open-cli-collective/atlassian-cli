@@ -25,15 +25,17 @@ var (
 	urlPattern = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s"'<>/?#]*@)?([^\s"'<>/?#]*)` +
 		`((?:\{\{[^}]*\}\}|[^\s"'<>?])*)(\?(?:\{\{[^}]*\}\}|[^\s"'<>])*)?`)
 
-	// A URL with more path after a "hook" segment or host is taken for one that
-	// authorizes by itself.
-	hookPattern = regexp.MustCompile(`(?i)hook[^/]*/[^/]`)
+	// A host and path that authorize by themselves: a webhook, a bot API, or a
+	// path with a segment that announces a key.
+	secretPathPattern = regexp.MustCompile(`(?i)hook[^/]*/[^/]|/bot\d+:|/(?:key|token|secret|api[-_]?key)s?/[^/]`)
 
-	// Named values inside a request body: a JSON member and a form field. The
-	// groups are what comes before the value, the value, and what comes after.
+	// Named values in a request body: a JSON member, a form field and an XML
+	// element. The groups are what comes before the value, the value, and what
+	// comes after.
 	namedValuePatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)("[^"\s]*` + secretName + `[^"\s]*"\s*:\s*")((?:[^"\\]|\\.)+)(")`),
-		regexp.MustCompile(`(?i)((?:^|[?&\s])[\w.-]*` + secretName + `[\w.-]*=)([^&\s"'<]+)()`),
+		regexp.MustCompile(`(?i)((?:^|[?&\s])[\w.-]*` + secretName + `[\w.-]*=)([^&\s]+)()`),
+		regexp.MustCompile(`(?i)(<[\w:.-]*` + secretName + `[\w:.-]*(?:\s[^<>]*)?>)([^<]+)(</)`),
 	}
 
 	// A lone smart value such as {{webResponse.body.access_token}} is a reference.
@@ -44,32 +46,59 @@ var (
 // other byte as it is, and returns how many values it replaced.
 func redactRule(rule []byte) ([]byte, int, error) {
 	var r redactor
-	out, err := r.value(rule, "", false)
+	out, err := r.value(rule, scope{})
 	if err != nil {
 		return nil, 0, fmt.Errorf("looking for secrets in the rule: %w", err)
 	}
 	return out, r.count, nil
 }
 
+// scope is where in a rule a value is.
+type scope struct {
+	key     string // the object key it is under
+	secret  bool   // under a key that holds secrets
+	webhook bool   // under a key that holds webhook URLs
+}
+
+func (s scope) child(key string) scope {
+	lower := strings.ToLower(key)
+	return scope{
+		key:     key,
+		secret:  s.secret || secretNamePattern.MatchString(key) || strings.HasSuffix(lower, "headers"),
+		webhook: s.webhook || strings.Contains(lower, "webhook"),
+	}
+}
+
+// hides reports whether the value itself is the secret, rather than what
+// describes one.
+func (s scope) hides() bool {
+	return s.secret && !slices.Contains([]string{"id", "name", "type"}, s.key)
+}
+
 type redactor struct {
 	count int
 }
 
-// value redacts one JSON value, which starts at raw[0]. key is the object key it
-// is under, and secret says that everything under that key is one.
-func (r *redactor) value(raw []byte, key string, secret bool) ([]byte, error) {
+// value redacts one JSON value, which starts at raw[0].
+func (r *redactor) value(raw []byte, at scope) ([]byte, error) {
 	switch raw[0] {
 	case '{', '[':
-		return r.container(raw, key, secret)
+		return r.container(raw, at)
 	case '"':
-		return r.text(raw, key, secret)
+		return r.text(raw, at)
+	case 't', 'f', 'n':
+		return raw, nil
+	}
+	if at.hides() {
+		r.count++
+		return quote(secretout.Redacted)
 	}
 	return raw, nil
 }
 
-func (r *redactor) container(raw []byte, key string, secret bool) ([]byte, error) {
+func (r *redactor) container(raw []byte, at scope) ([]byte, error) {
 	isObject := raw[0] == '{'
-	labeledSecret := isObject && secretNamePattern.MatchString(label(raw))
+	named := isObject && namesSecret(raw)
 
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if _, err := dec.Token(); err != nil {
@@ -78,22 +107,24 @@ func (r *redactor) container(raw []byte, key string, secret bool) ([]byte, error
 	var out []byte
 	copied := 0
 	for dec.More() {
-		childKey, childSecret := key, secret
+		childAt := at
 		if isObject {
 			token, err := dec.Token()
 			if err != nil {
 				return nil, err
 			}
-			childKey, _ = token.(string)
-			childSecret = secret || secretNamePattern.MatchString(childKey) || strings.HasSuffix(strings.ToLower(childKey), "headers") ||
-				labeledSecret && (childKey == "value" || childKey == "query")
+			key, _ := token.(string)
+			childAt = at.child(key)
+			if named && (key == "value" || key == "query") {
+				childAt.secret = true
+			}
 		}
 		var child json.RawMessage
 		if err := dec.Decode(&child); err != nil {
 			return nil, err
 		}
 		end := int(dec.InputOffset())
-		redacted, err := r.value(child, childKey, childSecret)
+		redacted, err := r.value(child, childAt)
 		if err != nil {
 			return nil, err
 		}
@@ -104,23 +135,23 @@ func (r *redactor) container(raw []byte, key string, secret bool) ([]byte, error
 	return append(out, raw[copied:]...), nil
 }
 
-// label is what an object calls its own value, as in {"name": "Authorization",
-// "value": "..."}.
-func label(object []byte) string {
-	var labeled struct{ Name, Key any }
-	_ = json.Unmarshal(object, &labeled)
-	for _, l := range []any{labeled.Name, labeled.Key} {
-		if nested, ok := l.(map[string]any); ok {
-			l = nested["value"]
+// namesSecret reports whether an object calls its own value a secret, as
+// {"name": "Authorization", "value": "..."} does.
+func namesSecret(object []byte) bool {
+	var labels struct{ Name, Key any }
+	_ = json.Unmarshal(object, &labels)
+	for _, label := range []any{labels.Name, labels.Key} {
+		if nested, ok := label.(map[string]any); ok {
+			label = nested["value"]
 		}
-		if s, ok := l.(string); ok {
-			return s
+		if s, ok := label.(string); ok && secretNamePattern.MatchString(s) {
+			return true
 		}
 	}
-	return ""
+	return false
 }
 
-func (r *redactor) text(raw []byte, key string, secret bool) ([]byte, error) {
+func (r *redactor) text(raw []byte, at scope) ([]byte, error) {
 	var s string
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return nil, err
@@ -129,11 +160,19 @@ func (r *redactor) text(raw []byte, key string, secret bool) ([]byte, error) {
 		return raw, nil
 	}
 	before := r.count
-	if secret && !slices.Contains([]string{"id", "name", "type"}, key) {
+	body := strings.TrimLeft(s, " \t\r\n")
+	switch {
+	case at.hides():
 		s = secretout.Redacted
 		r.count++
-	} else {
-		s = urlPattern.ReplaceAllStringFunc(s, func(u string) string { return r.url(u, key) })
+	case strings.IndexAny(body, "{[") == 0 && json.Valid([]byte(body)):
+		inner, err := r.value([]byte(body), at)
+		if err != nil {
+			return nil, err
+		}
+		s = string(inner)
+	default:
+		s = urlPattern.ReplaceAllStringFunc(s, func(u string) string { return r.url(u, at) })
 		for _, pattern := range namedValuePatterns {
 			s = pattern.ReplaceAllStringFunc(s, func(match string) string { return r.namedValue(pattern, match) })
 		}
@@ -141,24 +180,17 @@ func (r *redactor) text(raw []byte, key string, secret bool) ([]byte, error) {
 	if r.count == before {
 		return raw, nil
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(s); err != nil {
-		return nil, err
-	}
-	return bytes.TrimSpace(buf.Bytes()), nil
+	return quote(s)
 }
 
-func (r *redactor) url(raw, key string) string {
+func (r *redactor) url(raw string, at scope) string {
 	m := urlPattern.FindStringSubmatch(raw)
 	scheme, userinfo, host, path, query := m[1], m[2], m[3], m[4], m[5]
 	if userinfo != "" {
 		userinfo = secretout.Redacted + "@"
 	}
-	isHook := strings.Contains(strings.ToLower(key), "webhook") || hookPattern.MatchString(host+path)
 	switch {
-	case isHook && len(path) > 1:
+	case len(path) > 1 && (at.webhook || secretPathPattern.MatchString(host+path)):
 		path, query = "/"+secretout.Redacted, ""
 	case len(query) > 1:
 		query = "?" + secretout.Redacted
@@ -177,6 +209,17 @@ func (r *redactor) namedValue(pattern *regexp.Regexp, match string) string {
 	}
 	r.count++
 	return m[1] + secretout.Redacted + m[3]
+}
+
+// quote is json.Marshal without its escaping of the placeholder's < and >.
+func quote(s string) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSpace(buf.Bytes()), nil
 }
 
 // refuseRedacted keeps a redacted export from replacing a live rule's secrets.

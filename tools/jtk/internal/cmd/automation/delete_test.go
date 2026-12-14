@@ -279,3 +279,28 @@ func TestRunDelete_NonInteractive_WithForce_Proceeds(t *testing.T) {
 	testutil.RequireNoError(t, err)
 	testutil.Equal(t, stdout.String(), "Deleted automation 42\n")
 }
+
+func TestRunDelete_StdinNotTerminal_WithoutForce_ShortCircuits(t *testing.T) {
+	t.Parallel()
+	var hits int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client, err := api.New(api.ClientConfig{URL: server.URL, Email: "test@example.com", APIToken: "token"})
+	testutil.RequireNoError(t, err)
+
+	var stdout, stderr bytes.Buffer
+	opts := &root.Options{Stdout: &stdout, Stderr: &stderr, Stdin: testutil.PipeStdin(t, "y\n")}
+	opts.SetAPIClient(client)
+
+	err = runDelete(context.Background(), opts, "42", false)
+	if !errors.Is(err, prompt.ErrNoTerminal) {
+		t.Fatalf("expected prompt.ErrNoTerminal, got %v", err)
+	}
+	testutil.Equal(t, hits, 0)
+	testutil.Equal(t, stdout.String(), "")
+	testutil.Equal(t, stderr.String(), "")
+}

@@ -40,11 +40,11 @@ This action cannot be undone.`,
 }
 
 func runDelete(ctx context.Context, opts *root.Options, ruleID string, force bool) error {
-	// §3.4: short-circuit BEFORE any API call so --non-interactive without
-	// --force returns ErrConfirmationRequired even if the API lookup
-	// would have failed first (auth/not-found/network).
-	if opts.NonInteractive && !force {
-		return prompt.ErrConfirmationRequired
+	// §3.4: short-circuit BEFORE any API call so a confirmation that cannot
+	// be asked (--non-interactive, or stdin not a terminal) fails even if the
+	// API lookup would have failed first (auth/not-found/network).
+	if err := prompt.CheckConfirm(force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
 	}
 
 	client, err := opts.APIClient()
@@ -57,7 +57,7 @@ func runDelete(ctx context.Context, opts *root.Options, ruleID string, force boo
 		return err
 	}
 
-	// Defense-in-depth: the early --non-interactive short-circuit above
+	// Defense-in-depth: the early CheckConfirm short-circuit above
 	// would have returned by now, but pinning the gate on both `force`
 	// and `NonInteractive` keeps the policy consistent with issues/page/
 	// attachment delete so a future refactor that moves the short-circuit

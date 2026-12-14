@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- `page delete`, `attachment delete`, `space delete` and `config clear` now fail with a `--force` hint when stdin is not a terminal. They used to wait on an open pipe, or read end-of-input as "no", print a cancel message and exit 0, so a script or agent read the cancelled command as a success.
 - A failed `attachment download` or `page export` no longer prints the signed media URL it was redirected to. An error shows a URL without its query and userinfo.
 - `page edit` and `page create` no longer store markdown escapes and entities as literal text. Reading a page as markdown and writing it back used to add visible backslashes and `&gt;` to its text.
 - `attachment list --unused` now reads ADF pages whose storage body is empty, matches attachment references structurally (storage `ri:attachment` elements and ADF media nodes) instead of by filename substring, and pages through all attachments until `--limit` unused results are found ([#456](https://github.com/open-cli-collective/atlassian-cli/issues/456))

@@ -240,6 +240,9 @@ func newOptionsDeleteCmd(opts *root.Options) *cobra.Command {
 }
 
 func runOptionsDelete(ctx context.Context, opts *root.Options, fieldID, optionID, contextFlag string, force bool) error {
+	if err := prompt.CheckConfirm(force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
+	}
 	if !force && !opts.NonInteractive {
 		fmt.Fprintf(opts.Stderr, "This will delete option %s from field %s.\n", optionID, fieldID)
 		fmt.Fprint(opts.Stderr, "Are you sure? [y/N]: ")

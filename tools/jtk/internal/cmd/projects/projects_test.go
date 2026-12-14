@@ -614,3 +614,20 @@ func TestRunDelete_NonInteractive_WithForce_Proceeds(t *testing.T) {
 	testutil.RequireNoError(t, err)
 	testutil.Contains(t, stdout.String(), "Deleted project TST")
 }
+
+func TestRunDelete_StdinNotTerminal_WithoutForce_FailsLoud(t *testing.T) {
+	t.Parallel()
+	client, err := api.New(api.ClientConfig{URL: "https://test.atlassian.net", Email: "t@x.io", APIToken: "tok"})
+	testutil.RequireNoError(t, err)
+
+	var stdout, stderr bytes.Buffer
+	opts := &root.Options{Stdout: &stdout, Stderr: &stderr, Stdin: testutil.PipeStdin(t, "y\n")}
+	opts.SetAPIClient(client)
+
+	err = runDelete(context.Background(), opts, "TST", false)
+	if !errors.Is(err, prompt.ErrNoTerminal) {
+		t.Fatalf("expected prompt.ErrNoTerminal, got %v", err)
+	}
+	testutil.Equal(t, stdout.String(), "")
+	testutil.Equal(t, stderr.String(), "")
+}

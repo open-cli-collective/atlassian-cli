@@ -42,11 +42,11 @@ func newDeleteCmd(rootOpts *root.Options) *cobra.Command {
 
 func runDelete(ctx context.Context, spaceKey string, opts *deleteOptions) error {
 	// §3.4: short-circuit BEFORE any side-effecting check so
-	// --non-interactive without --force returns ErrConfirmationRequired
-	// regardless of output-format validity, API auth/not-found, or
+	// a confirmation that cannot be asked (--non-interactive, or stdin not
+	// a terminal) fails regardless of output-format validity, API auth/not-found, or
 	// network state. Other validation errors would mask the real cause.
-	if opts.NonInteractive && !opts.force {
-		return prompt.ErrConfirmationRequired
+	if err := prompt.CheckConfirm(opts.force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
 	}
 
 	client, err := opts.APIClient()

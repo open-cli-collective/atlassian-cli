@@ -818,7 +818,7 @@ jtk comments update PROJ-123 10042 --body "$(cat comment.adf.json)" --force
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
 | `--body` | `-b` | | New comment text, handled the same way as `comments add --body` (**required**) |
-| `--force` | | `false` | Skip the confirmation prompt (required with `--non-interactive`) |
+| `--force` | | `false` | Skip the confirmation prompt (required with `--non-interactive` or when stdin is not a terminal) |
 
 **Arguments:**
 - `<issue-key>` - The issue key (**required**)

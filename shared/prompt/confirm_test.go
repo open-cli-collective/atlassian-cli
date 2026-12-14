@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -163,6 +164,53 @@ func TestConfirmOrFail(t *testing.T) {
 			testutil.Equal(t, got, tt.want)
 		})
 	}
+}
+
+func TestCheckConfirm(t *testing.T) {
+	t.Parallel()
+	pipe := testutil.PipeStdin(t, "y\n")
+	devNull, err := os.Open(os.DevNull)
+	testutil.RequireNoError(t, err)
+	t.Cleanup(func() { _ = devNull.Close() })
+
+	tests := []struct {
+		name           string
+		force          bool
+		nonInteractive bool
+		stdin          io.Reader
+		want           error
+	}{
+		{name: "force skips the check on a pipe", force: true, stdin: pipe},
+		{name: "force wins over non-interactive", force: true, nonInteractive: true, stdin: pipe},
+		{name: "non-interactive", nonInteractive: true, stdin: strings.NewReader("y\n"), want: ErrConfirmationRequired},
+		{name: "pipe is not a terminal", stdin: pipe, want: ErrNoTerminal},
+		{name: "redirected file is not a terminal", stdin: devNull, want: ErrNoTerminal},
+		{name: "scripted reader is read as typed input", stdin: strings.NewReader("y\n")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := CheckConfirm(tt.force, tt.nonInteractive, tt.stdin)
+			if tt.want == nil {
+				testutil.RequireNoError(t, err)
+				return
+			}
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("want %v, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+// A "y" waiting on a pipe is not consent: nobody at a terminal typed it.
+func TestConfirmOrFail_PipedStdinFailsWithoutReading(t *testing.T) {
+	t.Parallel()
+	got, err := ConfirmOrFail(false, false, testutil.PipeStdin(t, "y\n"))
+	if !errors.Is(err, ErrNoTerminal) {
+		t.Fatalf("want ErrNoTerminal, got %v", err)
+	}
+	testutil.False(t, got)
+	testutil.Contains(t, err.Error(), "--force")
 }
 
 func TestWantPrompt(t *testing.T) {

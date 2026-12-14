@@ -41,11 +41,11 @@ func newDeleteCmd(rootOpts *root.Options) *cobra.Command {
 }
 
 func runDeleteAttachment(ctx context.Context, attachmentID string, opts *deleteOptions) error {
-	// §3.4: short-circuit BEFORE any API call so --non-interactive without
-	// --force returns ErrConfirmationRequired even if the attachment
+	// §3.4: short-circuit BEFORE any API call so a confirmation that cannot
+	// be asked (--non-interactive, or stdin not a terminal) fails even if the attachment
 	// lookup would have failed first (auth/not-found/network).
-	if opts.NonInteractive && !opts.force {
-		return prompt.ErrConfirmationRequired
+	if err := prompt.CheckConfirm(opts.force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
 	}
 
 	client, err := opts.APIClient()

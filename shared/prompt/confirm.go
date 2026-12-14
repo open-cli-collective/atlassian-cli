@@ -26,15 +26,6 @@ func Confirm(stdin io.Reader) (bool, error) {
 	return false, nil
 }
 
-// ConfirmOrForce returns true if force is true, or if the user confirms interactively.
-// If force is true, it returns immediately without reading from stdin.
-func ConfirmOrForce(force bool, stdin io.Reader) (bool, error) {
-	if force {
-		return true, nil
-	}
-	return Confirm(stdin)
-}
-
 // ErrConfirmationRequired is the §3.4 sentinel: destructive operations
 // under --non-interactive without --force MUST fail loud rather than
 // block on stdin or silently cancel. The text is the actionable hint.
@@ -59,13 +50,13 @@ func CheckConfirm(force, nonInteractive bool, stdin io.Reader) error {
 	if nonInteractive {
 		return ErrConfirmationRequired
 	}
-	if f, ok := stdin.(*os.File); ok && !term.IsTerminal(int(f.Fd())) {
+	if _, ok := stdin.(*os.File); ok && !isTerminal(stdin) {
 		return ErrNoTerminal
 	}
 	return nil
 }
 
-// ConfirmOrFail upgrades ConfirmOrForce with the CheckConfirm gate.
+// ConfirmOrFail is how a command asks for a safety confirmation.
 // Precedence: --force wins (returns true); otherwise a failed CheckConfirm is
 // returned; otherwise it prompts via Confirm.
 func ConfirmOrFail(force, nonInteractive bool, stdin io.Reader) (bool, error) {

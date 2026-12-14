@@ -20,7 +20,9 @@ type CodeRegions struct {
 }
 
 // Protect replaces each fenced code block and inline code span in markdown
-// with an alphanumeric placeholder and returns the result.
+// with an alphanumeric placeholder and returns the result. Line breaks around
+// a block stay in the text, so line-anchored patterns run over the result see
+// the same lines as in markdown.
 //
 // A fenced block starts at a line whose first characters, after any blanks
 // and blockquote markers, are ``` or ~~~, and runs through the closing fence
@@ -134,8 +136,10 @@ func detectFence(s string, i int) (string, int) {
 }
 
 // findClosingFence finds the end of a fenced code block, returning the
-// position just past the closing fence line (including its newline), or the
-// end of s when the block is never closed.
+// position at the end of the closing fence line, or the end of s when the
+// block is never closed. The newline that ends the closing fence line stays
+// outside the block, so the line after it still starts a line once the block
+// is replaced by a placeholder.
 func findClosingFence(s string, start int, fence string) int {
 	i := start
 	for i < len(s) {
@@ -151,9 +155,6 @@ func findClosingFence(s string, start int, fence string) int {
 				end++
 			}
 			if closingValid {
-				if end < len(s) {
-					end++
-				}
 				return end
 			}
 		}

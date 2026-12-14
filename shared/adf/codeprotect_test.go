@@ -202,7 +202,7 @@ func TestCodeRegionsProtect_IndentedFence(t *testing.T) {
 	var code CodeRegions
 	output := string(code.Protect([]byte(input)))
 	testutil.Equal(t, 1, len(code.code))
-	testutil.Equal(t, "- step:\n"+codePlaceholderPrefix+"0"+codePlaceholderSuffix+"- next", output)
+	testutil.Equal(t, "- step:\n"+codePlaceholderPrefix+"0"+codePlaceholderSuffix+"\n- next", output)
 	testutil.Equal(t, input, string(code.Restore([]byte(output))))
 }
 
@@ -224,6 +224,17 @@ func TestCodeRegionsProtect_FenceInBlockquote(t *testing.T) {
 	var code CodeRegions
 	output := string(code.Protect([]byte(input)))
 	testutil.Equal(t, 1, len(code.code))
-	testutil.Equal(t, "> quoted\n"+codePlaceholderPrefix+"0"+codePlaceholderSuffix+"> after", output)
+	testutil.Equal(t, "> quoted\n"+codePlaceholderPrefix+"0"+codePlaceholderSuffix+"\n> after", output)
+	testutil.Equal(t, input, string(code.Restore([]byte(output))))
+}
+
+// The line after a fence still starts a line, so a line-anchored pattern run
+// over the protected text matches it.
+func TestCodeRegionsProtect_LineAfterFenceStartsALine(t *testing.T) {
+	t.Parallel()
+	input := "```\ncode\n```\nh2. Title"
+	var code CodeRegions
+	output := string(code.Protect([]byte(input)))
+	testutil.Equal(t, codePlaceholderPrefix+"0"+codePlaceholderSuffix+"\nh2. Title", output)
 	testutil.Equal(t, input, string(code.Restore([]byte(output))))
 }

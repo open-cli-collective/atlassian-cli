@@ -46,6 +46,7 @@ func TestIsWikiMarkup_IgnoresMarkdownCode(t *testing.T) {
 		{name: "fence inside a list item", input: "- step:\n  ```bash\n  echo ${{ github.sha }}\n  ```", want: false},
 		{name: "wiki link shape in a code span", input: "Use `[text|url]` in wiki markup.", want: false},
 		{name: "monospace outside code is still wiki", input: "Run {{make}} then `ls`.", want: true},
+		{name: "wiki heading right after a fence", input: "```\ncode\n```\nh2. Title", want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -118,4 +119,15 @@ func TestMarkdownToADF_CodeBlockInWikiQuote(t *testing.T) {
 		testutil.Equal(t, doc.Content[0].Type, "blockquote")
 		testutil.Equal(t, codeTexts(doc.Content[0].Content), []string{"a -b- c"})
 	}
+}
+
+// Wiki markup on the line right after a fenced block still converts.
+func TestMarkdownToADF_WikiLineAfterFence(t *testing.T) {
+	t.Parallel()
+	doc := MarkdownToADF("{{x}}\n\n```\ncode\n```\nh2. Title")
+	testutil.NotNil(t, doc)
+	testutil.Equal(t, codeTexts(doc.Content), []string{"x", "code"})
+	last := doc.Content[len(doc.Content)-1]
+	testutil.Equal(t, last.Type, "heading")
+	testutil.Equal(t, last.Attrs["level"], 2)
 }

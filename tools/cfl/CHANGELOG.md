@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- A fenced code block indented inside a list item or a blockquote is now left as written by `[[wiki link]]` and bracket-macro conversion, as a fence at the start of a line already was.
 - A failed `attachment download` or `page export` no longer prints the signed media URL it was redirected to. An error shows a URL without its query and userinfo.
 - `page edit` and `page create` no longer store markdown escapes and entities as literal text. Reading a page as markdown and writing it back used to add visible backslashes and `&gt;` to its text.
 - `attachment list --unused` now reads ADF pages whose storage body is empty, matches attachment references structurally (storage `ri:attachment` elements and ADF media nodes) instead of by filename substring, and pages through all attachments until `--limit` unused results are found ([#456](https://github.com/open-cli-collective/atlassian-cli/issues/456))

@@ -478,7 +478,7 @@ func TestTokenizeBrackets_WhitespaceHandling(t *testing.T) {
 // character outside [A-Za-z0-9_-], e.g. [signalft!116](url), [foo bar](url),
 // [app.monitapp.io](url). The duplication surfaced downstream as doubled
 // paragraphs in rendered Confluence pages and as leaked CFCODE…ENDC
-// placeholders (because restoreCodeRegions used single-match replace).
+// placeholders (because the code restore used single-match replace).
 func TestTokenizeBrackets_FailedParseDoesNotDuplicateText(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

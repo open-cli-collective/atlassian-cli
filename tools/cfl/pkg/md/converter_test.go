@@ -760,7 +760,7 @@ More outer
 // text contained characters outside [A-Za-z0-9_-] caused the text between
 // the failing '[' and the next valid bracket to be emitted twice. When the
 // duplicated chunk contained inline code, the second copy's CFCODE…ENDC
-// placeholder was never restored (restoreCodeRegions used single-match
+// placeholder was never restored (the code restore used single-match
 // Replace), so it leaked into the final HTML as literal text.
 //
 // This test covers the end-to-end path a user of the CLI hits: a markdown

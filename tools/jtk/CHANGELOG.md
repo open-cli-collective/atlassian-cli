@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Text inside code spans and code blocks now reaches Jira as written. A markdown body with `{{...}}` in code, such as a GitHub Actions `${{ secrets.X }}`, was read as wiki monospace and stored with its braces and code mark lost. When a body is wiki markup, the code in `{code}`, `{noformat}` and `{{...}}` keeps its text too, where headings, lists, links and `-strike-` used to be converted inside it.
 - A failed `attachments get` no longer prints the signed media URL it was redirected to. An error shows a URL without its query and userinfo.
 - `-v` no longer logs the bodies of `automation create` and `automation update`, which can hold secrets.
 - Markdown escapes and entities in issue and comment text now decode, so `\_` is stored as `_` and `&gt;` as `>`. Code spans and code blocks keep them as written.

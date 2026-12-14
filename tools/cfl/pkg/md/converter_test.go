@@ -759,14 +759,14 @@ More outer
 // is a regression test for a tokenizer bug where markdown links whose link
 // text contained characters outside [A-Za-z0-9_-] caused the text between
 // the failing '[' and the next valid bracket to be emitted twice. When the
-// duplicated chunk contained inline code, the second copy's CFCODE…ENDC
-// placeholder was never restored (restoreCodeRegions used single-match
+// duplicated chunk contained inline code, the second copy's code
+// placeholder was never restored (the code restore used single-match
 // Replace), so it leaked into the final HTML as literal text.
 //
 // This test covers the end-to-end path a user of the CLI hits: a markdown
 // document with a "bad" link text followed by content that contains inline
 // code. The output must contain the original content exactly once and have
-// no CFCODE / CFMACRO placeholder residue.
+// no code (MDCODE) or macro (CFMACRO) placeholder residue.
 func TestToConfluenceStorage_FailingBracketLinkDoesNotDuplicateOrLeakPlaceholders(t *testing.T) {
 	t.Parallel()
 	input := "# Repro\n\n" +
@@ -777,7 +777,7 @@ func TestToConfluenceStorage_FailingBracketLinkDoesNotDuplicateOrLeakPlaceholder
 	testutil.RequireNoError(t, err)
 
 	// No placeholder residue.
-	testutil.NotContains(t, result, "CFCODE")
+	testutil.NotContains(t, result, "MDCODE")
 	testutil.NotContains(t, result, "CFMACRO")
 	testutil.NotContains(t, result, "CFCHILD")
 

@@ -392,3 +392,19 @@ func TestNewTestCmd_BearerAuth_Success(t *testing.T) {
 	testutil.Contains(t, stdout, "Authentication successful")
 	testutil.Contains(t, stdout, "Service Account")
 }
+
+func TestRunClear_StdinNotTerminal_WithoutForce_ShortCircuits(t *testing.T) {
+	credtest.Hermetic(t)
+	credtest.SeedToken(t, "shared-secret")
+
+	opts, out, errBuf := newClearOpts(t, false, "")
+	opts.stdin = testutil.PipeStdin(t, "y\n")
+
+	err := runClear(context.Background(), opts)
+	if !errors.Is(err, prompt.ErrNoTerminal) {
+		t.Fatalf("expected prompt.ErrNoTerminal, got %v", err)
+	}
+	testutil.Equal(t, errBuf.String(), "")
+	testutil.Equal(t, out.String(), "")
+	testutil.True(t, jtkTokenPresent(t, keyring.KeyAPIToken))
+}

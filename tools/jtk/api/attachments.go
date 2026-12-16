@@ -174,7 +174,7 @@ func (c *Client) AddAttachment(ctx context.Context, issueKey, filePath, filename
 		fmt.Fprintf(os.Stderr, "→ POST %s\n", urlStr)
 	}
 
-	resp, err := c.HTTPClient.Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return nil, fmt.Errorf("uploading attachment: %w", err)
 	}
@@ -258,7 +258,7 @@ func (c *Client) DownloadAttachment(ctx context.Context, attachment *Attachment,
 		fmt.Fprintf(os.Stderr, "→ GET %s\n", attachment.Content)
 	}
 
-	resp, err := c.HTTPClient.Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return fmt.Errorf("downloading attachment: %w", err)
 	}

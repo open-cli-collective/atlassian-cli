@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Submit WinGet package
-        uses: open-cli-collective/.github/actions/winget-submit@e5d7a9a80785fc39544c3221a2c6654d35b37fcf
+        uses: open-cli-collective/.github/actions/winget-submit@84addf021fd562bc94733aa852551ffe45b77627
         with:
           package-id: OpenCLICollective.jira-ticket-cli
           version: ${{ inputs.version }}

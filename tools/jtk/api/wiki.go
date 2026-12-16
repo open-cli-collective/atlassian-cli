@@ -3,6 +3,8 @@ package api //nolint:revive // package name is intentional
 import (
 	"regexp"
 	"strings"
+
+	"github.com/open-cli-collective/atlassian-go/adf"
 )
 
 // Pre-compiled patterns for wiki text formatting conversion.
@@ -83,6 +85,11 @@ var wikiPatterns = []*regexp.Regexp{
 // Returns true if wiki markup is detected, false if it appears to be
 // plain text or markdown.
 func IsWikiMarkup(text string) bool {
+	// Markdown code is never wiki markup: `${{ secrets.X }}` in a code span is a
+	// GitHub Actions expression, not {{monospace}}.
+	var code adf.CodeRegions
+	text = string(code.Protect([]byte(text)))
+
 	// Quick check for obvious wiki patterns
 	for _, pattern := range wikiPatterns {
 		if pattern.MatchString(text) {
@@ -159,27 +166,32 @@ func looksLikeWikiNumberedList(text string) bool {
 //
 // Callers MUST use adf.ToDocumentWiki (not adf.ToDocument) to parse the output,
 // otherwise ~text~ and ^text^ will not produce the expected ADF marks.
+//
+// Code keeps its text as written: markdown code spans and fenced blocks in the
+// input, and the code each {code}, {noformat} and {{monospace}} becomes, are
+// held out of every later conversion and put back at the end.
 func WikiToADFMarkdown(wiki string) string {
 	if wiki == "" {
 		return ""
 	}
 
-	result := wiki
+	var code adf.CodeRegions
+	result := string(code.Protect([]byte(wiki)))
+
+	// Convert code blocks: {code:java}...{code} -> ```java...```
+	result = convertWikiCodeBlocks(result, &code)
+
+	// Convert noformat blocks: {noformat}...{noformat} -> ```...```
+	result = convertWikiNoformat(result, &code)
 
 	// Convert headings: h1. Title -> # Title
 	result = convertWikiHeadings(result)
 
-	// Convert code blocks: {code:java}...{code} -> ```java...```
-	result = convertWikiCodeBlocks(result)
-
-	// Convert noformat blocks: {noformat}...{noformat} -> ```...```
-	result = convertWikiNoformat(result)
-
 	// Convert quote blocks: {quote}...{quote} -> > ...
-	result = convertWikiQuoteBlocks(result)
+	result = convertWikiQuoteBlocks(result, &code)
 
 	// Convert monospace: {{text}} -> `text`
-	result = convertWikiMonospace(result)
+	result = convertWikiMonospace(result, &code)
 
 	// Convert links: [text|url] -> [text](url)
 	result = convertWikiLinks(result)
@@ -199,7 +211,7 @@ func WikiToADFMarkdown(wiki string) string {
 	// Convert horizontal rules: ---- -> ---
 	result = convertWikiHorizontalRules(result)
 
-	return result
+	return string(code.Restore([]byte(result)))
 }
 
 // convertWikiHeadings converts h1. through h6. to markdown headings
@@ -214,7 +226,7 @@ func convertWikiHeadings(text string) string {
 }
 
 // convertWikiCodeBlocks converts {code}...{code} to fenced code blocks
-func convertWikiCodeBlocks(text string) string {
+func convertWikiCodeBlocks(text string, code *adf.CodeRegions) string {
 	// {code:language}content{code} or {code}content{code}
 	// Use negative lookbehind to avoid matching {code inside {{code}}
 	// Since Go regex doesn't support lookbehind, we use a workaround:
@@ -233,12 +245,12 @@ func convertWikiCodeBlocks(text string) string {
 		// Trim leading/trailing newlines from content
 		content = strings.TrimPrefix(content, "\n")
 		content = strings.TrimSuffix(content, "\n")
-		return prefix + "```" + lang + "\n" + content + "\n```"
+		return prefix + code.Hold("```"+lang+"\n"+content+"\n```")
 	})
 }
 
 // convertWikiNoformat converts {noformat}...{noformat} to fenced code blocks
-func convertWikiNoformat(text string) string {
+func convertWikiNoformat(text string, code *adf.CodeRegions) string {
 	pattern := regexp.MustCompile(`(?s)\{noformat\}(.*?)\{noformat\}`)
 	return pattern.ReplaceAllStringFunc(text, func(match string) string {
 		submatches := pattern.FindStringSubmatch(match)
@@ -248,12 +260,14 @@ func convertWikiNoformat(text string) string {
 		}
 		content = strings.TrimPrefix(content, "\n")
 		content = strings.TrimSuffix(content, "\n")
-		return "```\n" + content + "\n```"
+		return code.Hold("```\n" + content + "\n```")
 	})
 }
 
-// convertWikiQuoteBlocks converts {quote}...{quote} to markdown blockquotes
-func convertWikiQuoteBlocks(text string) string {
+// convertWikiQuoteBlocks converts {quote}...{quote} to markdown blockquotes.
+// Code inside the quote is put back before each line gets its "> ", so every
+// line of a code block is quoted, then held again.
+func convertWikiQuoteBlocks(text string, code *adf.CodeRegions) string {
 	pattern := regexp.MustCompile(`(?s)\{quote\}(.*?)\{quote\}`)
 	return pattern.ReplaceAllStringFunc(text, func(match string) string {
 		submatches := pattern.FindStringSubmatch(match)
@@ -261,20 +275,22 @@ func convertWikiQuoteBlocks(text string) string {
 		if len(submatches) >= 2 {
 			content = submatches[1]
 		}
-		content = strings.TrimSpace(content)
+		content = strings.TrimSpace(string(code.Restore([]byte(content))))
 		// Add > prefix to each line
 		lines := strings.Split(content, "\n")
 		for i, line := range lines {
 			lines[i] = "> " + line
 		}
-		return strings.Join(lines, "\n")
+		return string(code.Protect([]byte(strings.Join(lines, "\n"))))
 	})
 }
 
 // convertWikiMonospace converts {{text}} to `text`
-func convertWikiMonospace(text string) string {
+func convertWikiMonospace(text string, code *adf.CodeRegions) string {
 	pattern := regexp.MustCompile(`\{\{([^}]+)\}\}`)
-	return pattern.ReplaceAllString(text, "`$1`")
+	return pattern.ReplaceAllStringFunc(text, func(match string) string {
+		return code.Hold("`" + pattern.FindStringSubmatch(match)[1] + "`")
+	})
 }
 
 // convertWikiLinks converts [text|url] to [text](url)

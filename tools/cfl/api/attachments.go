@@ -91,7 +91,7 @@ func (c *Client) DownloadAttachment(ctx context.Context, attachmentID string) (i
 	}
 	req.Header.Set("Authorization", c.GetAuthHeader())
 
-	resp, err := c.GetHTTPClient().Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return nil, fmt.Errorf("downloading attachment: %w", err)
 	}
@@ -139,7 +139,7 @@ func (c *Client) UploadAttachment(ctx context.Context, pageID, filename string, 
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("X-Atlassian-Token", "nocheck") // Required for XSRF protection
 
-	resp, err := c.GetHTTPClient().Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return nil, fmt.Errorf("uploading attachment: %w", err)
 	}

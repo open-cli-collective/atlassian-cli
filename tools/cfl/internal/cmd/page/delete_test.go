@@ -319,3 +319,24 @@ func TestRunDelete_NonInteractive_WithForce_Proceeds(t *testing.T) {
 	err := runDelete(context.Background(), "12345", opts)
 	testutil.RequireNoError(t, err)
 }
+
+func TestRunDelete_StdinNotTerminal_WithoutForce_ShortCircuits(t *testing.T) {
+	t.Parallel()
+	var hits int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	rootOpts := newDeleteTestRootOptions()
+	rootOpts.Stdin = testutil.PipeStdin(t, "y\n")
+	rootOpts.SetAPIClient(api.NewClient(server.URL, "test@example.com", "token"))
+
+	err := runDelete(context.Background(), "12345", &deleteOptions{Options: rootOpts})
+	if !errors.Is(err, prompt.ErrNoTerminal) {
+		t.Fatalf("expected prompt.ErrNoTerminal, got %v", err)
+	}
+	testutil.Equal(t, hits, 0)
+	testutil.Equal(t, rootOpts.Stderr.(*bytes.Buffer).String(), "")
+}

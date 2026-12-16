@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A command that asks for confirmation (`comments update`, `issues delete`, `projects delete`, `automation delete`, the `fields` deletes and `config clear`) now fails with a `--force` hint when stdin is not a terminal. It used to wait on an open pipe, or read end-of-input as "no", print a cancel message and exit 0, so a script or agent read the cancelled command as a success.
+- Text inside code spans and code blocks now reaches Jira as written. A markdown body with `{{...}}` in code, such as a GitHub Actions `${{ secrets.X }}`, was read as wiki monospace and stored with its braces and code mark lost. When a body is wiki markup, the code in `{code}`, `{noformat}` and `{{...}}` keeps its text too, where headings, lists, links and `-strike-` used to be converted inside it.
 - A failed `attachments get` no longer prints the signed media URL it was redirected to. An error shows a URL without its query and userinfo.
 - `-v` no longer logs the bodies of `automation create` and `automation update`, which can hold secrets.
 - Markdown escapes and entities in issue and comment text now decode, so `\_` is stored as `_` and `&gt;` as `>`. Code spans and code blocks keep them as written.

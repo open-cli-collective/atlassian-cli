@@ -200,6 +200,9 @@ Trashed fields are permanently deleted after 60 days.`,
 }
 
 func runDelete(ctx context.Context, opts *root.Options, fieldID string, force bool) error {
+	if err := prompt.CheckConfirm(force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
+	}
 	if !force && !opts.NonInteractive {
 		fmt.Fprintf(opts.Stderr, "This will trash field %s. It can be restored later.\n", fieldID)
 		fmt.Fprint(opts.Stderr, "Are you sure? [y/N]: ")

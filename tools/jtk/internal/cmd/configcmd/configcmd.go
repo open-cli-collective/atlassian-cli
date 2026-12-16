@@ -118,12 +118,12 @@ override at runtime and cannot be cleared by this command.`,
 func runClear(ctx context.Context, opts *clearOptions) error {
 	_ = ctx
 
-	// §3.4: short-circuit BEFORE any keyring inspection so
-	// --non-interactive without --force returns ErrConfirmationRequired
-	// even if PlanClear would have failed first on a locked/unavailable
+	// §3.4: short-circuit BEFORE any keyring inspection so a confirmation
+	// that cannot be asked (--non-interactive, or stdin not a terminal)
+	// fails even if PlanClear would have failed first on a locked/unavailable
 	// keyring or surface warning text that contaminates CI logs.
-	if opts.NonInteractive && !opts.force {
-		return promptpkg.ErrConfirmationRequired
+	if err := promptpkg.CheckConfirm(opts.force, opts.NonInteractive, opts.stdin); err != nil {
+		return err
 	}
 
 	// One keyring open for the whole flow: PlanClear hands back the open

@@ -923,3 +923,39 @@ func TestRunUpdate_NonInteractiveWithoutForce_FailsWithoutWriting(t *testing.T) 
 	testutil.Equal(t, calls.Load(), int32(0))
 	testutil.Equal(t, stderr.String(), "")
 }
+
+// An agent's stdin is a pipe: update must fail before writing instead of
+// reading the pipe, which hung or read end-of-input as "no" and exited 0.
+func TestRunUpdate_StdinNotTerminalWithoutForce_FailsWithoutWriting(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := newUpdateTestServer(t, &calls)
+
+	client, err := api.New(api.ClientConfig{URL: server.URL, Email: "test@test.com", APIToken: "token"})
+	testutil.RequireNoError(t, err)
+
+	var stdout, stderr bytes.Buffer
+	opts := &root.Options{Stdout: &stdout, Stderr: &stderr, Stdin: testutil.PipeStdin(t, "y\n")}
+	opts.SetAPIClient(client)
+
+	err = runUpdate(context.Background(), opts, "PROJ-1", "10001", "Corrected text", false)
+	testutil.True(t, errors.Is(err, prompt.ErrNoTerminal))
+	testutil.Equal(t, calls.Load(), int32(0))
+	testutil.Equal(t, stdout.String(), "")
+	testutil.Equal(t, stderr.String(), "")
+}
+
+func TestRunUpdate_StdinNotTerminalWithForce_Updates(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := newUpdateTestServer(t, &calls)
+
+	client, err := api.New(api.ClientConfig{URL: server.URL, Email: "test@test.com", APIToken: "token"})
+	testutil.RequireNoError(t, err)
+
+	opts := &root.Options{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Stdin: testutil.PipeStdin(t, "")}
+	opts.SetAPIClient(client)
+
+	testutil.RequireNoError(t, runUpdate(context.Background(), opts, "PROJ-1", "10001", "Corrected text", true))
+	testutil.Equal(t, calls.Load(), int32(1))
+}

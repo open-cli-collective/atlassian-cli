@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/open-cli-collective/atlassian-go/adf"
 )
 
 // WikiLink represents a parsed wiki-link.
@@ -89,12 +91,13 @@ func formatWikiLinkPlaceholder(id int) string {
 // to WikiLink. Code regions (fenced blocks, inline code) are excluded.
 func preprocessWikiLinks(input []byte) ([]byte, map[int]WikiLink) {
 	// Protect code regions so wiki-link regex doesn't match inside them
-	protected, codeRegions := protectCodeRegions(input)
+	var code adf.CodeRegions
+	protected := code.Protect(input)
 
 	result, links := preprocessWikiLinksRaw(protected)
 
 	// Restore code regions
-	result = restoreCodeRegions(result, codeRegions)
+	result = code.Restore(result)
 
 	return result, links
 }
@@ -144,7 +147,8 @@ func postprocessWikiLinksStorage(html string, links map[int]WikiLink) string {
 // See preprocessWikiLinksForADF.
 func preprocessWikiLinksForADF(input []byte) []byte {
 	// Protect code regions so wiki-link regex doesn't match inside them
-	protected, codeRegions := protectCodeRegions(input)
+	var code adf.CodeRegions
+	protected := code.Protect(input)
 
 	result := wikiLinkPattern.ReplaceAllFunc(protected, func(match []byte) []byte {
 		inner := string(match[2 : len(match)-2])
@@ -165,7 +169,7 @@ func preprocessWikiLinksForADF(input []byte) []byte {
 	})
 
 	// Restore code regions
-	result = restoreCodeRegions(result, codeRegions)
+	result = code.Restore(result)
 
 	return result
 }

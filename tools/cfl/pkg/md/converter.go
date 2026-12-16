@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/open-cli-collective/atlassian-go/adf"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 )
@@ -27,7 +28,8 @@ func ToConfluenceStorage(markdown []byte) (string, error) {
 	}
 
 	// Protect code regions (fenced blocks, inline code) from preprocessing
-	processed, codeRegions := protectCodeRegions(markdown)
+	var code adf.CodeRegions
+	processed := code.Protect(markdown)
 
 	// Preprocess: replace wiki-links with placeholders
 	processed, wikiLinks := preprocessWikiLinksRaw(processed)
@@ -36,7 +38,7 @@ func ToConfluenceStorage(markdown []byte) (string, error) {
 	processed, macros := preprocessMacros(processed)
 
 	// Restore code regions before goldmark so code blocks render correctly
-	processed = restoreCodeRegions(processed, codeRegions)
+	processed = code.Restore(processed)
 
 	var buf bytes.Buffer
 	if err := mdParser.Convert(processed, &buf); err != nil {

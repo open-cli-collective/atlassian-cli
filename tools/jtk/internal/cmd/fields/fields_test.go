@@ -1458,3 +1458,36 @@ func TestFields_NonInteractive_DestructiveSites_FailLoud(t *testing.T) {
 		})
 	}
 }
+
+func TestFields_StdinNotTerminal_DestructiveSites_FailLoud(t *testing.T) {
+	t.Parallel()
+	client, err := api.New(api.ClientConfig{URL: "https://test.atlassian.net", Email: "t@x.io", APIToken: "tok"})
+	testutil.RequireNoError(t, err)
+
+	tests := []struct {
+		name string
+		fn   func(opts *root.Options) error
+	}{
+		{name: "fields delete", fn: func(opts *root.Options) error {
+			return runDelete(context.Background(), opts, "customfield_10100", false)
+		}},
+		{name: "fields contexts delete", fn: func(opts *root.Options) error {
+			return runContextsDelete(context.Background(), opts, "customfield_10100", "ctx-1", false)
+		}},
+		{name: "fields options delete", fn: func(opts *root.Options) error {
+			return runOptionsDelete(context.Background(), opts, "customfield_10100", "opt-1", "", false)
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var stderr bytes.Buffer
+			opts := &root.Options{Stdout: &bytes.Buffer{}, Stderr: &stderr, Stdin: testutil.PipeStdin(t, "y\n")}
+			opts.SetAPIClient(client)
+			if err := tc.fn(opts); !errors.Is(err, prompt.ErrNoTerminal) {
+				t.Fatalf("expected prompt.ErrNoTerminal, got %v", err)
+			}
+			testutil.Equal(t, stderr.String(), "")
+		})
+	}
+}

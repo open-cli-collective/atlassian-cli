@@ -8,6 +8,7 @@ A command-line interface for Atlassian Confluence Cloud, inspired by [jira-cli](
 - **Markdown-first**: Write and view pages in markdown, auto-converted to/from Confluence format
 - List and browse spaces
 - Create, view, edit, copy, and delete pages
+- Export a page to PDF
 - Inspect page history and view specific page versions
 - **Search content** using CQL (Confluence Query Language)
 - Upload, download, list, and delete attachments
@@ -426,6 +427,9 @@ cfl page edit 12345 --parent 67890
 # Move page and rename in one command
 cfl page edit 12345 --parent 67890 --title "New Title"
 
+# Update with a custom version comment
+cfl page edit 12345 --file content.md -m "Fixed typos"
+
 # Edit using legacy storage format (for pages created in legacy editor)
 cfl page edit 12345 --file content.md --legacy
 
@@ -442,6 +446,7 @@ cfl page view 12345 --body-format xhtml --content-only | \
 | `--title` | `-t` | | New page title (keeps existing if not specified) |
 | `--parent` | `-p` | | Move page to new parent page ID |
 | `--file` | `-f` | | Read content from file |
+| `--message` | `-m` | `Updated via cfl` | Version comment for the update; an empty value sends none |
 | `--editor` | | `false` | Force open in $EDITOR |
 | `--body-format` | | `markdown` | Input/editor format: `markdown`, exact `adf` JSON, or exact storage `xhtml` |
 | `--legacy` | | `false` | Convert Markdown to storage XHTML instead of ADF; invalid with `adf` or `xhtml` |
@@ -498,6 +503,39 @@ cfl page delete 12345 --force
 
 **Arguments:**
 - `<page-id>` - The page ID (**required**)
+
+---
+
+### `cfl page export <page-id>`
+
+Export a page as a PDF.
+
+```bash
+cfl page export 12345                        # Filename from the page title
+cfl page export 12345 -O handoff.pdf
+cfl page export 12345 -O handoff.pdf --force
+cfl page export 12345 --timeout 10m          # Allow longer for a large page
+```
+
+| Flag | Short | Default | Description |
+|------|-------|---------|-------------|
+| `--format` | | `pdf` | Export format; `pdf` is the only supported value |
+| `--output-file` | `-O` | (from page title) | Output file path |
+| `--force` | `-f` | `false` | Overwrite existing file without warning |
+| `--timeout` | | `5m` | How long to wait for Confluence to render the export |
+
+**Arguments:**
+- `<page-id>` - The page ID (**required**)
+
+Confluence renders the PDF server-side, so the command starts an export task,
+polls it until it finishes, and then downloads the result. Completion updates
+go to stderr, leaving stdout to carry only the success block, so redirecting
+stdout captures the two-line result and nothing else.
+
+Without `--output-file` the page title names the file. Titles are free text and
+can carry path separators, so the name is reduced to a single file in the
+working directory, falling back to the page ID when a title leaves nothing
+usable.
 
 ---
 
@@ -623,6 +661,8 @@ cfl attachment list --page 12345 --unused
 | `--page` | `-p` | | Page ID (**required**) |
 | `--limit` | `-l` | `25` | Maximum number of attachments to return (must be greater than zero) |
 | `--unused` | | `false` | Show only attachments not referenced in page content |
+
+With `--unused`, an attachment counts as used only when the page embeds or links it (a storage `ri:attachment` element or an ADF media node); a filename mentioned in text does not count. `--limit` caps the number of unused attachments returned; the command pages through the page's attachments until it has found that many or the list ends.
 
 ---
 

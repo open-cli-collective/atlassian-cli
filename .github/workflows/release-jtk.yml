@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   release:
-    uses: open-cli-collective/.github/.github/workflows/release.yml@v1
+    uses: open-cli-collective/.github/.github/workflows/release.yml@84addf021fd562bc94733aa852551ffe45b77627
     with:
       working-directory: tools/jtk
       # tag push is live (false); workflow_dispatch honors the checkbox. Compare

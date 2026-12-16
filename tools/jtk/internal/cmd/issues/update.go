@@ -27,6 +27,7 @@ func newUpdateCmd(opts *root.Options) *cobra.Command {
 	var issueType string
 	var status string
 	var fields []string
+	var customFields bool
 
 	cmd := &cobra.Command{
 		Use:   "update <issue-key>",
@@ -41,7 +42,11 @@ transition against the issue's current workflow and POSTs to the transitions
 endpoint. If multiple transitions land on the same target status, run
 ` + "`jtk transitions do <key> <id>`" + ` instead. ` + "`--status`" + ` is resolved before any
 writes; condition-based transitions that become available only after a
-preceding field edit must be performed as a separate command.`,
+preceding field edit must be performed as a separate command.
+
+A text --description keeps the images and attachments already embedded in the
+description, appended after the new text. To remove or rearrange them, pass
+the description as a raw ADF document, which replaces it exactly as given.`,
 		Example: `  # Update summary
   jtk issues update PROJ-123 --summary "New summary"
 
@@ -72,7 +77,7 @@ preceding field edit must be performed as a separate command.`,
   jtk issues update PROJ-123 --field "Story Points"=none`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runUpdate(cmd.Context(), opts, args[0], summary, description, parent, assignee, issueType, status, fields)
+			return runUpdate(cmd.Context(), opts, args[0], summary, description, parent, assignee, issueType, status, fields, customFields)
 		},
 	}
 
@@ -83,6 +88,7 @@ preceding field edit must be performed as a separate command.`,
 	cmd.Flags().StringVarP(&issueType, "type", "t", "", "New issue type (uses bulk move API)")
 	cmd.Flags().StringVar(&status, "status", "", "New workflow status (uses transitions API)")
 	cmd.Flags().StringArrayVarP(&fields, "field", "f", nil, "Fields to update (key=value)")
+	cmd.Flags().BoolVar(&customFields, "custom-fields", false, "Append the issue's custom fields to the post-update view")
 
 	return cmd
 }
@@ -96,7 +102,7 @@ type statusChange struct {
 	targetStatus string // resolved To.Name; used by mutation.ModelContainsStatus
 }
 
-func runUpdate(ctx context.Context, opts *root.Options, issueKey, summary, description, parent, assignee, issueType, status string, fieldArgs []string) error {
+func runUpdate(ctx context.Context, opts *root.Options, issueKey, summary, description, parent, assignee, issueType, status string, fieldArgs []string, customFields bool) error {
 	// Validate that at least one field is being updated before making API calls
 	if summary == "" && description == "" && parent == "" && assignee == "" && issueType == "" && status == "" && len(fieldArgs) == 0 {
 		return fmt.Errorf("no fields specified to update")
@@ -118,6 +124,21 @@ func runUpdate(ctx context.Context, opts *root.Options, issueKey, summary, descr
 		}
 	}
 
+	// Preflight: a text description replaces the stored ADF wholesale, so
+	// read the current one first to carry its media over. A failed read
+	// stops the update rather than writing a replacement without the media.
+	var descriptionDoc *api.ADFDocument
+	if description != "" {
+		descriptionDoc = api.NewADFDocument(text.InterpretEscapesUnlessRawADF(description))
+		if !api.IsRawADFDocument(description) {
+			current, err := client.GetIssue(ctx, issueKey)
+			if err != nil {
+				return fmt.Errorf("reading current description to preserve its media: %w", err)
+			}
+			descriptionDoc = api.PreserveDescriptionMedia(descriptionDoc, current.Fields.Description)
+		}
+	}
+
 	// Handle type change via the move API
 	if issueType != "" {
 		if err := changeIssueType(ctx, client, opts, issueKey, issueType); err != nil {
@@ -136,10 +157,8 @@ func runUpdate(ctx context.Context, opts *root.Options, issueKey, summary, descr
 		fields["summary"] = summary
 	}
 
-	if description != "" {
-		// Raw ADF passthrough (e.g. --description "$(cat doc.adf.json)") must
-		// reach NewADFDocument unmodified; see text.InterpretEscapesUnlessRawADF.
-		fields["description"] = api.NewADFDocument(text.InterpretEscapesUnlessRawADF(description))
+	if descriptionDoc != nil {
+		fields["description"] = descriptionDoc
 	}
 
 	if parent != "" {
@@ -241,9 +260,13 @@ func runUpdate(ctx context.Context, opts *root.Options, issueKey, summary, descr
 			if err != nil {
 				return nil, err
 			}
-			return jtkpresent.IssuePresenter{}.PresentDetail(
+			model := jtkpresent.IssuePresenter{}.PresentDetail(
 				issue, client.IssueURL(id), false, opts.IsFullText(),
-			), nil
+			)
+			if customFields {
+				jtkpresent.AppendIssueCustomFields(ctx, fieldsFetcher(client), issue, model)
+			}
+			return model, nil
 		},
 		IsFresh: isFresh,
 		Fallback: func(id string) *present.OutputModel {

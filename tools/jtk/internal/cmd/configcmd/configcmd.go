@@ -44,10 +44,10 @@ func newShowCmd(opts *root.Options) *cobra.Command {
 
 The API token is shown as a presence status only (its value lives in the
 OS keyring and is never displayed); token/keyring reporting is
-authoritative. The non-secret rows reflect environment variables and the
-legacy per-tool file ONLY — a value set solely in the shared
-~/.config/atlassian-cli/config.yml is shown as "-" here even though jtk
-resolves and uses it at runtime.`,
+authoritative. The non-secret rows reflect the same precedence the
+runtime uses: environment variables, then the shared
+atlassian-cli/config.yml, then the legacy per-tool file. The path row
+names the file the runtime reads.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			cfg := config.GetValuesWithSources()
 
@@ -118,12 +118,12 @@ override at runtime and cannot be cleared by this command.`,
 func runClear(ctx context.Context, opts *clearOptions) error {
 	_ = ctx
 
-	// §3.4: short-circuit BEFORE any keyring inspection so
-	// --non-interactive without --force returns ErrConfirmationRequired
-	// even if PlanClear would have failed first on a locked/unavailable
+	// §3.4: short-circuit BEFORE any keyring inspection so a confirmation
+	// that cannot be asked (--non-interactive, or stdin not a terminal)
+	// fails even if PlanClear would have failed first on a locked/unavailable
 	// keyring or surface warning text that contaminates CI logs.
-	if opts.NonInteractive && !opts.force {
-		return promptpkg.ErrConfirmationRequired
+	if err := promptpkg.CheckConfirm(opts.force, opts.NonInteractive, opts.stdin); err != nil {
+		return err
 	}
 
 	// One keyring open for the whole flow: PlanClear hands back the open

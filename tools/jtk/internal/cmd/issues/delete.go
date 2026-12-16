@@ -41,6 +41,9 @@ func newDeleteCmd(opts *root.Options) *cobra.Command {
 }
 
 func runDelete(ctx context.Context, opts *root.Options, issueKeys []string, force bool) error {
+	if err := prompt.CheckConfirm(force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
+	}
 	if !force && !opts.NonInteractive {
 		var msg string
 		if len(issueKeys) == 1 {

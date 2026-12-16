@@ -41,11 +41,11 @@ func newDeleteCmd(rootOpts *root.Options) *cobra.Command {
 }
 
 func runDelete(ctx context.Context, pageID string, opts *deleteOptions) error {
-	// §3.4: short-circuit BEFORE any API call so --non-interactive without
-	// --force returns ErrConfirmationRequired even if the page lookup
+	// §3.4: short-circuit BEFORE any API call so a confirmation that cannot
+	// be asked (--non-interactive, or stdin not a terminal) fails even if the page lookup
 	// would have failed first (auth/not-found/network).
-	if opts.NonInteractive && !opts.force {
-		return prompt.ErrConfirmationRequired
+	if err := prompt.CheckConfirm(opts.force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
 	}
 
 	client, err := opts.APIClient()

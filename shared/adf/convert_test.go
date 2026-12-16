@@ -3,6 +3,8 @@ package adf
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/open-cli-collective/atlassian-go/testutil"
@@ -457,6 +459,40 @@ func TestToJSON_HardLineBreak(t *testing.T) {
 	testutil.True(t, foundBreak, "expected hardBreak node")
 }
 
+func TestToDocument_LineBreaks(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, markdown, want string }{
+		{"soft break is a space", "line one\nline two", "line one line two"},
+		{"soft break inside bold", "**a\nb**", "a b"},
+		{"soft break after code span", "`x`\nnext", "x next"},
+		{"soft break in list item", "- a\n  b", "a b"},
+		{"hard break by spaces", "a  \nb", "a|b"},
+		{"hard break by backslash", "a\\\nb", "a|b"},
+		{"hard break after code span", "`x`  \nnext", "x|next"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			doc := ToDocument(c.markdown)
+			inline := doc.Content[0].Content
+			if doc.Content[0].Type == "bulletList" {
+				inline = doc.Content[0].Content[0].Content[0].Content
+			}
+			var got strings.Builder
+			for _, n := range inline {
+				if n.Type == "hardBreak" {
+					got.WriteString("|")
+				}
+				got.WriteString(n.Text)
+			}
+			if got.String() != c.want {
+				t.Errorf("text = %q, want %q", got.String(), c.want)
+			}
+			assertNoEmptyTextNodes(t, doc.Content)
+		})
+	}
+}
+
 func TestToJSON_InlineCodePreservesContent(t *testing.T) {
 	t.Parallel()
 	input := "Use `fmt.Println()` to print"
@@ -896,5 +932,107 @@ func assertNoEmptyTextNodes(t *testing.T, nodes []*Node) {
 		if len(n.Content) > 0 {
 			assertNoEmptyTextNodes(t, n.Content)
 		}
+	}
+}
+
+func TestToPlainText_NodesWithTextInAttrs(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("testdata/attr_text_nodes.json")
+	testutil.RequireNoError(t, err)
+
+	var doc Document
+	testutil.RequireNoError(t, json.Unmarshal(data, &doc))
+
+	want := "See https://example.atlassian.net/browse/PROJ-1 for details.\n" +
+		"Ping @Jane Doe\n" +
+		"https://example.com/block\n" +
+		"https://example.com/embed\n"
+	testutil.Equal(t, doc.ToPlainText(), want)
+}
+
+func TestToDocument_DecodesMarkdownEscapesInText(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, markdown, want string }{
+		{"escaped underscore", `:rotating\_light: x`, ":rotating_light: x"},
+		{"escaped star and bracket", `\*star* \[b]`, "*star* [b]"},
+		{"escaped backslash", `back\\slash`, `back\slash`},
+		{"backslash before a letter stays", `back\slash`, `back\slash`},
+		{"named entity", `A &gt; B &amp; C`, "A > B & C"},
+		{"numeric entities", `&#62; &#x3E;`, "> >"},
+		{"unknown entity stays", `&nosuchentity; & alone`, "&nosuchentity; & alone"},
+		{"escaped entity stays literal", `\&gt;`, "&gt;"},
+		{"bare ampersand before an escape and an entity", `R&D a\_b &gt; c`, "R&D a_b > c"},
+		{"bare ampersand before an escaped entity", `a & \&gt;`, "a & &gt;"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			doc := ToDocument(c.markdown)
+			var got strings.Builder
+			for _, n := range doc.Content[0].Content {
+				got.WriteString(n.Text)
+			}
+			if got.String() != c.want {
+				t.Errorf("text = %q, want %q", got.String(), c.want)
+			}
+		})
+	}
+}
+
+func TestToDocument_KeepsEscapesInCode(t *testing.T) {
+	t.Parallel()
+	doc := ToDocument("`a\\_b &gt;`")
+	if got := doc.Content[0].Content[0].Text; got != `a\_b &gt;` {
+		t.Errorf("code span text = %q", got)
+	}
+	doc = ToDocument("```\na\\_b &gt;\n```")
+	if got := doc.Content[0].Content[0].Text; got != "a\\_b &gt;" {
+		t.Errorf("code block text = %q", got)
+	}
+}
+
+func TestToDocument_DecodesImageAltText(t *testing.T) {
+	t.Parallel()
+	doc := ToDocument(`![a\_b &gt;](https://example.com/i.png)`)
+	if got := doc.Content[0].Content[0].Text; got != "a_b >" {
+		t.Errorf("alt text = %q", got)
+	}
+}
+
+func TestToDocument_CodeMarkKeepsOnlyLink(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, markdown string
+		parse          func(string) *Document
+		want           []string
+	}{
+		{"code in bold", "**a `b`**", ToDocument, []string{"code"}},
+		{"code in italic", "*a `b`*", ToDocument, []string{"code"}},
+		{"code in strikethrough", "~~a `b`~~", ToDocument, []string{"code"}},
+		{"code in link", "[a `b`](https://example.com)", ToDocument, []string{"link", "code"}},
+		{"code in link in bold", "**[a `b`](https://example.com)**", ToDocument, []string{"link", "code"}},
+		{"code in underline (wiki)", "++a `b`++", ToDocumentWiki, []string{"code"}},
+		{"code in superscript (wiki)", "^a `b`^", ToDocumentWiki, []string{"code"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var code *Node
+			for _, n := range c.parse(c.markdown).Content[0].Content {
+				if n.Text == "b" {
+					code = n
+				}
+			}
+			if code == nil {
+				t.Fatalf("no text node for the code span in %q", c.markdown)
+			}
+			var got []string
+			for _, m := range code.Marks {
+				got = append(got, m.Type)
+			}
+			if strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Errorf("code span marks = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

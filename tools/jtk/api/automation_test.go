@@ -1,8 +1,10 @@
 package api //nolint:revive // package name is intentional
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -373,6 +375,31 @@ func TestCreateAutomationRule(t *testing.T) {
 	testutil.Equal(t, created.ID.String(), "99")
 	testutil.Equal(t, created.RuleKey, "new-uuid-123")
 	testutil.Equal(t, created.Name, "New Rule")
+}
+
+func TestAutomationRuleWritesHideBodiesInVerboseOutput(t *testing.T) {
+	t.Parallel()
+	client, server := newTestClientWithServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/_edge/tenant_info" {
+			_, _ = w.Write([]byte(`{"cloudId":"cloud-1"}`))
+			return
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.Copy(w, r.Body)
+	})
+	defer server.Close()
+	var verboseOut bytes.Buffer
+	client.Verbose = true
+	client.VerboseOut = &verboseOut
+
+	ruleJSON := json.RawMessage(`{"token":"rule-secret"}`)
+	testutil.RequireError(t, client.UpdateAutomationRule(context.Background(), "42", ruleJSON))
+	_, err := client.CreateAutomationRule(context.Background(), ruleJSON)
+	testutil.RequireError(t, err)
+
+	testutil.Contains(t, verboseOut.String(), "→ PUT")
+	testutil.Contains(t, verboseOut.String(), "→ POST")
+	testutil.NotContains(t, verboseOut.String(), "rule-secret")
 }
 
 func TestAutomationRuleIdentifier(t *testing.T) {

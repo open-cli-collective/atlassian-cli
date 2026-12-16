@@ -23,8 +23,8 @@ type Client struct {
 	// AuthHeader is the pre-computed Authorization header value.
 	AuthHeader string
 
-	// HTTPClient is the underlying HTTP client.
-	HTTPClient *http.Client
+	// httpClient is reached through Send, which keeps secrets out of its errors.
+	httpClient *http.Client
 
 	// Verbose enables request/response logging.
 	Verbose bool
@@ -61,7 +61,7 @@ func New(baseURL, email, apiToken string, opts *Options) *Client {
 	return &Client{
 		BaseURL:    baseURL,
 		AuthHeader: authHeader,
-		HTTPClient: &http.Client{
+		httpClient: &http.Client{
 			Timeout:   timeout,
 			Transport: newTransport(),
 		},
@@ -90,6 +90,13 @@ func newTransport() http.RoundTripper {
 // If body is not nil, it will be JSON-encoded.
 // Returns the response body or an error (which may be an *errors.APIError).
 func (c *Client) Do(ctx context.Context, method, path string, body any) ([]byte, error) {
+	return c.DoWithHeaders(ctx, method, path, body, nil)
+}
+
+// DoWithHeaders is Do with additional request headers. Extra headers are
+// applied after the defaults, so they can add to but not replace
+// Authorization, Accept, or Content-Type.
+func (c *Client) DoWithHeaders(ctx context.Context, method, path string, body any, headers map[string]string) ([]byte, error) {
 	var url string
 
 	// Check if path is an absolute URL
@@ -123,15 +130,20 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) ([]byte,
 	req.Header.Set("Authorization", c.AuthHeader)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
+	for name, value := range headers {
+		if req.Header.Get(name) == "" {
+			req.Header.Set(name, value)
+		}
+	}
 
 	if c.Verbose {
 		_, _ = fmt.Fprintf(c.VerboseOut, "→ %s %s\n", method, url)
 		if jsonBody != nil {
-			_, _ = fmt.Fprintf(c.VerboseOut, "→ body: %s\n", truncateForLog(jsonBody))
+			_, _ = fmt.Fprintf(c.VerboseOut, "→ body: %s\n", bodyForLog(ctx, jsonBody))
 		}
 	}
 
-	resp, err := c.HTTPClient.Do(req)
+	resp, err := c.Send(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
@@ -145,7 +157,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) ([]byte,
 	if c.Verbose {
 		_, _ = fmt.Fprintf(c.VerboseOut, "← %d %s\n", resp.StatusCode, http.StatusText(resp.StatusCode))
 		if resp.StatusCode >= 400 && len(respBody) > 0 {
-			_, _ = fmt.Fprintf(c.VerboseOut, "← body: %s\n", truncateForLog(respBody))
+			_, _ = fmt.Fprintf(c.VerboseOut, "← body: %s\n", bodyForLog(ctx, respBody))
 		}
 	}
 
@@ -175,6 +187,21 @@ func (c *Client) Put(ctx context.Context, path string, body any) ([]byte, error)
 // Delete performs a DELETE request.
 func (c *Client) Delete(ctx context.Context, path string) ([]byte, error) {
 	return c.Do(ctx, http.MethodDelete, path, nil)
+}
+
+type secretBodyKey struct{}
+
+// WithSecretBody marks a request whose body can hold a secret, so verbose output
+// says there was a request or response body without showing it.
+func WithSecretBody(ctx context.Context) context.Context {
+	return context.WithValue(ctx, secretBodyKey{}, true)
+}
+
+func bodyForLog(ctx context.Context, b []byte) []byte {
+	if ctx.Value(secretBodyKey{}) != nil {
+		return []byte("<not shown: it can hold secrets>")
+	}
+	return truncateForLog(b)
 }
 
 // maxVerboseBodyLog caps the bytes shown for any single body in verbose output.

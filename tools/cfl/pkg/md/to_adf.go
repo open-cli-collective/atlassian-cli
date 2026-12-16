@@ -64,7 +64,8 @@ func ToADF(markdown []byte) (string, error) {
 // nodes during postprocessing.
 func preprocessMacrosForADF(markdown []byte) ([]byte, map[int]*MacroNode) {
 	// Protect code regions
-	protected, codeRegions := protectCodeRegions(markdown)
+	var code adf.CodeRegions
+	protected := code.Protect(markdown)
 
 	result, err := ParseBracketMacros(string(protected))
 	if err != nil {
@@ -85,7 +86,7 @@ func preprocessMacrosForADF(markdown []byte) ([]byte, map[int]*MacroNode) {
 	}
 
 	// Restore code regions
-	processed := restoreCodeRegions([]byte(output.String()), codeRegions)
+	processed := code.Restore([]byte(output.String()))
 	return processed, macros
 }
 

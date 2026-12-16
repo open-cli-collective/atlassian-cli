@@ -188,3 +188,19 @@ func TestRunClear_All_KeyringUnavailableStillReportsPlanAndCleansPlaintext(t *te
 	testutil.Contains(t, errBuf.String(), "Note: the keyring could not be opened")
 	testutil.Contains(t, errBuf.String(), "plaintext artifacts will still be cleaned")
 }
+
+func TestRunClear_StdinNotTerminal_WithoutForce_ShortCircuits(t *testing.T) {
+	credtest.Hermetic(t)
+	credtest.SeedToken(t, "shared-secret")
+
+	opts, out, errBuf := newClearOpts(false, "")
+	opts.stdin = testutil.PipeStdin(t, "y\n")
+
+	err := runClear(opts)
+	if !errors.Is(err, prompt.ErrNoTerminal) {
+		t.Fatalf("expected prompt.ErrNoTerminal, got %v", err)
+	}
+	testutil.Equal(t, errBuf.String(), "")
+	testutil.Equal(t, out.String(), "")
+	testutil.True(t, tokenPresent(t, keyring.KeyAPIToken))
+}

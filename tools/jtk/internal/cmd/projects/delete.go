@@ -40,6 +40,9 @@ The project can be restored from trash using 'jtk projects restore'.`,
 }
 
 func runDelete(ctx context.Context, opts *root.Options, keyOrID string, force bool) error {
+	if err := prompt.CheckConfirm(force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
+	}
 	if !force && !opts.NonInteractive {
 		fmt.Fprintf(opts.Stderr, "This will delete project %s (moves to trash). It can be restored later.\n", keyOrID)
 		fmt.Fprint(opts.Stderr, "Are you sure? [y/N]: ")

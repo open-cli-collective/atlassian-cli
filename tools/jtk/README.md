@@ -155,7 +155,7 @@ These flags are available on all commands:
 | `--fulltext` | | `false` | Disable truncation of descriptions, comments, and history values |
 | `--id` | | `false` | Emit only the primary identifier (takes precedence over `--fulltext`) |
 | `--no-color` | | `false` | Disable colored output |
-| `--verbose` | `-v` | `false` | Log each request's method/URL, JSON body, status, and any 4xx/5xx response body (each capped at 4 KB). Useful for diagnosing opaque Jira errors like `INVALID_INPUT`. |
+| `--verbose` | `-v` | `false` | Log each request's method/URL, JSON body, status, and any 4xx/5xx response body (each capped at 4 KB); `automation create` and `update` leave the bodies out, because a rule can hold secrets. Useful for diagnosing opaque Jira errors like `INVALID_INPUT`. |
 | `--help` | `-h` | | Show help for command |
 | `--version` | | | Show version (root command only) |
 
@@ -709,7 +709,7 @@ jtk links types --id
 
 ### `jtk development get <issue-key>`
 
-Show the summary and deduplicated pull requests from an issue's Jira Development panel. This command uses Jira's private `/rest/dev-status/1.0` API, which may change without notice.
+Show the summary and deduplicated pull requests from an issue's Jira Development panel. Pull requests are read in full from Jira's Graph Store issue-to-pull-request relationship (`/gateway/api/graphql`); counts come from the private `/rest/dev-status/1.0` API. Both are unsupported by Atlassian and may change without notice. If the Graph Store lookup fails, jtk falls back to dev-status, which returns at most 100 pull requests per provider; the count then shows as `100+` and a warning goes to stderr.
 
 > Requires classic Basic authentication; Jira's private Development API is unavailable with bearer/scoped-token authentication.
 
@@ -829,7 +829,7 @@ jtk comments update PROJ-123 10042 --body "$(cat comment.adf.json)" --force
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
 | `--body` | `-b` | | New comment text, handled the same way as `comments add --body` (**required**) |
-| `--force` | | `false` | Skip the confirmation prompt (required with `--non-interactive`) |
+| `--force` | | `false` | Skip the confirmation prompt (required with `--non-interactive` or when stdin is not a terminal) |
 
 **Arguments:**
 - `<issue-key>` - The issue key (**required**)

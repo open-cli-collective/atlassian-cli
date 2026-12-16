@@ -226,6 +226,9 @@ func newUpdateCmd(opts *root.Options) *cobra.Command {
 }
 
 func runUpdate(ctx context.Context, opts *root.Options, issueKey, commentID, body string, force bool) error {
+	if err := prompt.CheckConfirm(force, opts.NonInteractive, opts.Stdin); err != nil {
+		return err
+	}
 	if !force && !opts.NonInteractive {
 		fmt.Fprintf(opts.Stderr, "This will replace the body of comment %s on %s. The previous body cannot be recovered.\n", commentID, issueKey)
 		fmt.Fprint(opts.Stderr, "Are you sure? [y/N]: ")

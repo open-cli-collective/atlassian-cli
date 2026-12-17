@@ -159,7 +159,7 @@ These flags are available on all commands:
 | `--help` | `-h` | | Show help for command |
 | `--version` | | | Show version (root command only) |
 
-> `automation export` is the only resource command that emits JSON — it writes directly to stdout. The control-plane `set-credential --json` envelope is the sole other exception.
+> `automation export` is the only resource command that emits JSON — it writes directly to stdout. The control-plane `set-credential --json` envelope is the sole other exception. `--body-format adf` on `issues get` and `comments list` puts a body's stored ADF JSON, the round-trip payload `--description` and `--body` accept, inside their text output.
 
 ---
 
@@ -308,14 +308,19 @@ jtk issues get PROJ-123 --fulltext
 jtk issues get PROJ-123 --id
 jtk issues get PROJ-123 --fields Status,Assignee
 jtk issues get PROJ-123 --custom-fields
+jtk issues get PROJ-123 --body-format markdown
+jtk issues get PROJ-123 --body-format adf
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--fields` | | Comma-separated display fields (labels, Jira field IDs, or human names) |
 | `--custom-fields` | `false` | Append custom fields section to output |
+| `--body-format` | `text` | Description format: `text`, `markdown`, or `adf` |
 | `--fulltext` | `false` | Show full description without truncation (global) |
 | `--id` | `false` | Emit only the issue key (global) |
+
+`--body-format markdown` prints the description as Markdown, with link URLs, bold, italic, code, headings and numbered lists; `--body-format adf` prints its ADF JSON as Jira returned it, on one line. Both print the whole description, last, after the `Description:` line, and take a single issue key without `--fields` or `--custom-fields`. Markdown passed back to `issues update --description` gives the same document for everything Markdown can write: a mention, status or emoji prints as its text, a date as `YYYY-MM-DD`, a smart link as a URL, a panel or expand as its content, and images, files and macros are left out. The `adf` output is accepted by `--description` as is.
 
 **Arguments:**
 - `<issue-key> [issue-key...]` - One or more issue keys (**required**)
@@ -780,6 +785,7 @@ List comments on an issue.
 jtk comments list PROJ-123
 jtk comments list PROJ-123 --fulltext
 jtk comments list PROJ-123 --fields ID,AUTHOR
+jtk comments list PROJ-123 --body-format markdown
 ```
 
 | Flag | Short | Default | Description |
@@ -787,8 +793,11 @@ jtk comments list PROJ-123 --fields ID,AUTHOR
 | `--max` | `-m` | `50` | Page size (must be positive) |
 | `--fulltext` | | `false` | Show full comment bodies without truncation (global) |
 | `--fields` | | | Comma-separated display fields |
+| `--body-format` | | `text` | Body format: `text`, `markdown`, or `adf` |
 
 `--fulltext` preserves the table columns and row shape; it only disables body truncation.
+
+`--body-format markdown` and `--body-format adf` print each comment as a block instead of a table row: a `PROJ-123 #ID — Author, Date` line, as `comments add` prints it, then the whole body as Markdown or as its ADF JSON as Jira returned it, on one line, with a blank line between comments. They do not take `--fields`. Markdown and ADF bodies render as for `issues get`, and `comments add`/`update --body` accept them back. Markdown leaves a comment's images out, so `comments update` with it drops them; use `adf` for such comments.
 
 **Arguments:**
 - `<issue-key>` - The issue key (**required**)

@@ -76,22 +76,45 @@ func (p CommentPresenter) PresentListWithPagination(comments []api.Comment, incl
 	return model
 }
 
-// PresentAddedDetail creates a post-state detail block for a newly added comment.
-// Matches the spec shape: "ISSUE-KEY #ID — Author, Date\nBody text"
-func (CommentPresenter) PresentAddedDetail(issueKey string, c *api.Comment) *present.OutputModel {
+// PresentBlocksWithPagination prints each comment as the block `comments add`
+// prints, "ISSUE-KEY #ID — Author, Date" and then the body, with the body in a
+// markdown or adf format and in full. Blocks are separated by a blank line. A
+// table cannot carry these bodies: a cell is one line, and its pipes are escaped.
+func (CommentPresenter) PresentBlocksWithPagination(issueKey string, comments []api.Comment, format BodyFormat, hasMore bool, nextToken string) *present.OutputModel {
+	var sections []present.Section
+	for i := range comments {
+		c := &comments[i]
+		if i > 0 {
+			sections = append(sections, msg(""))
+		}
+		sections = append(sections, msg(commentHeader(issueKey, c)))
+		if body := renderBody(c.Body, c.BodyRaw, format); body != "" {
+			sections = append(sections, msg(body))
+		}
+	}
+	sections = AppendPaginationHintWithToken(sections, hasMore, nextToken)
+	return &present.OutputModel{Sections: sections}
+}
+
+func commentHeader(issueKey string, c *api.Comment) string {
 	author := "Unknown"
 	if c.Author.DisplayName != "" {
 		author = c.Author.DisplayName
 	}
+	return fmt.Sprintf("%s #%s — %s, %s", issueKey, c.ID, author, FormatTime(c.Created))
+}
+
+// PresentAddedDetail creates a post-state detail block for a newly added comment.
+// Matches the spec shape: "ISSUE-KEY #ID — Author, Date\nBody text"
+func (CommentPresenter) PresentAddedDetail(issueKey string, c *api.Comment) *present.OutputModel {
 	body := ""
 	if c.Body != nil {
 		body = strings.TrimRight(c.Body.ToPlainText(), "\n")
 	}
-	header := fmt.Sprintf("%s #%s — %s, %s", issueKey, c.ID, author, FormatTime(c.Created))
 	sections := []present.Section{
 		&present.MessageSection{
 			Kind:    present.MessageSuccess,
-			Message: header,
+			Message: commentHeader(issueKey, c),
 			Stream:  present.StreamStdout,
 		},
 	}

@@ -45,23 +45,56 @@ func newListCmd(opts *root.Options) *cobra.Command {
 	var maxResults int
 	var nextPageToken string
 	var fieldsFlag string
+	var bodyFormatFlag string
+	var bodyFormat jtkpresent.BodyFormat
 
 	cmd := &cobra.Command{
 		Use:   "list <issue-key>",
 		Short: "List comments on an issue",
-		Long:  "List one page of comments on a specific issue.",
+		Long: `List one page of comments on a specific issue.
+
+By default (--body-format text) comments print as a table whose BODY column is
+plain text, truncated unless --fulltext is set. --body-format markdown prints
+each body as Markdown, with link URLs, bold, italic, code, headings and numbered
+lists, and --body-format adf prints its ADF JSON as Jira returned it, on one line.
+Both print each comment as a block instead of a table row: a
+"ISSUE-KEY #ID — Author, Date" line, as comments add prints it, then the whole
+body, with a blank line between comments. They cannot be combined with
+--fields; --id takes precedence.
+
+Markdown passed back to comments add or comments update --body gives the same
+document for everything Markdown can write. Content with no Markdown form prints
+as text: a mention, status or emoji its text, a date as YYYY-MM-DD, a smart link
+as a URL; panels and expands print their content; images, files and macros are
+left out, and comments update drops them from a body written back. Use
+--body-format adf for an exact copy that --body accepts as is: before updating
+a comment that has images, and when the printed Markdown holds \n, \t or \\,
+which --body reads as escapes.`,
 		Example: `  jtk comments list PROJ-123
   jtk comments list PROJ-123 --fulltext
   jtk comments list PROJ-123 --fields ID,AUTHOR
   jtk comments list PROJ-123 --fulltext --fields Body
-  jtk comments list PROJ-123 --next-page-token 50`,
+  jtk comments list PROJ-123 --next-page-token 50
+  jtk comments list PROJ-123 --body-format markdown
+  jtk comments list PROJ-123 --body-format adf`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.ExactArgs(1)(cmd, args); err != nil {
 				return err
 			}
-			return jtkpresent.ValidateMax(maxResults)
+			if err := jtkpresent.ValidateMax(maxResults); err != nil {
+				return err
+			}
+			var err error
+			bodyFormat, err = jtkpresent.ParseBodyFormat(bodyFormatFlag)
+			return err
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if bodyFormat != jtkpresent.BodyFormatText && !opts.EmitIDOnly() {
+				if fieldsFlag != "" {
+					return fmt.Errorf("--fields is only supported with --body-format text")
+				}
+				return runListBody(cmd.Context(), opts, args[0], maxResults, nextPageToken, bodyFormat)
+			}
 			return runList(cmd.Context(), opts, args[0], maxResults, nextPageToken, opts.IsFullText(), fieldsFlag)
 		},
 	}
@@ -69,8 +102,33 @@ func newListCmd(opts *root.Options) *cobra.Command {
 	cmd.Flags().IntVarP(&maxResults, "max", "m", 50, "Page size")
 	cmd.Flags().StringVar(&nextPageToken, "next-page-token", "", "Decimal startAt for the next page")
 	cmd.Flags().StringVar(&fieldsFlag, "fields", "", "Comma-separated display fields (labels)")
+	cmd.Flags().StringVar(&bodyFormatFlag, "body-format", string(jtkpresent.BodyFormatText), jtkpresent.BodyFormatUsage)
 
 	return cmd
+}
+
+// runListBody prints one page of comments as blocks with their bodies in a
+// markdown or adf format.
+func runListBody(ctx context.Context, opts *root.Options, issueKey string, maxResults int, nextPageToken string, format jtkpresent.BodyFormat) error {
+	startAt, err := jtkpresent.ParseStartAtToken(nextPageToken)
+	if err != nil {
+		return err
+	}
+	client, err := opts.APIClient()
+	if err != nil {
+		return err
+	}
+	result, err := client.GetComments(ctx, issueKey, startAt, maxResults)
+	if err != nil {
+		return err
+	}
+	hasMore, nextToken := commentsNextPage(result, maxResults)
+	if len(result.Comments) == 0 {
+		model := jtkpresent.CommentPresenter{}.PresentEmpty(issueKey)
+		model.Sections = jtkpresent.AppendPaginationHintWithToken(model.Sections, hasMore, nextToken)
+		return jtkpresent.Emit(opts, model)
+	}
+	return jtkpresent.Emit(opts, jtkpresent.CommentPresenter{}.PresentBlocksWithPagination(issueKey, result.Comments, format, hasMore, nextToken))
 }
 
 func runList(ctx context.Context, opts *root.Options, issueKey string, maxResults int, nextPageToken string, noTruncate bool, fieldsFlag string) error {
@@ -109,11 +167,7 @@ func runList(ctx context.Context, opts *root.Options, issueKey string, maxResult
 		return err
 	}
 
-	hasMore := commentsHasMore(result.Total, result.StartAt, len(result.Comments), maxResults)
-	nextToken := ""
-	if hasMore {
-		nextToken = strconv.Itoa(result.StartAt + len(result.Comments))
-	}
+	hasMore, nextToken := commentsNextPage(result, maxResults)
 
 	if idOnly {
 		ids := make([]string, len(result.Comments))
@@ -140,6 +194,15 @@ func runList(ctx context.Context, opts *root.Options, issueKey string, maxResult
 		projection.ApplyToTableInModel(model, selected)
 	}
 	return jtkpresent.Emit(opts, model)
+}
+
+// commentsNextPage reports whether more comments follow this page, and the
+// --next-page-token that fetches them.
+func commentsNextPage(result *api.CommentsResponse, maxResults int) (bool, string) {
+	if !commentsHasMore(result.Total, result.StartAt, len(result.Comments), maxResults) {
+		return false, ""
+	}
+	return true, strconv.Itoa(result.StartAt + len(result.Comments))
 }
 
 // commentsHasMore computes pagination using the authoritative API metadata,

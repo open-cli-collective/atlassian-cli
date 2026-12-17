@@ -805,3 +805,42 @@ func TestIssueFields_SprintFromCustomField10020_Null(t *testing.T) {
 		t.Error("Sprint should be nil for null")
 	}
 }
+
+// rawADF has what re-encoding the ADF types would change: key order, an
+// attribute and a node key those types do not model, an empty content array
+// and an escaped character.
+const rawADF = `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"text":"a \u003c b","type":"text"}],"attrs":{"localId":"p1"},"futureKey":true},{"type":"paragraph","content":[]}]}`
+
+func TestDescription_UnmarshalJSON_KeepsRawADF(t *testing.T) {
+	t.Parallel()
+	var desc Description
+	testutil.RequireNoError(t, json.Unmarshal([]byte(rawADF), &desc))
+	testutil.Equal(t, string(desc.Raw), rawADF)
+
+	var spaced Description
+	testutil.RequireNoError(t, json.Unmarshal([]byte("{\n  \"type\": \"doc\",\n  \"version\": 1,\n  \"content\": [ ]\n}"), &spaced))
+	testutil.Equal(t, string(spaced.Raw), `{"type":"doc","version":1,"content":[]}`)
+	testutil.Equal(t, desc.Text, "a < b\n\n")
+
+	var plain Description
+	testutil.RequireNoError(t, json.Unmarshal([]byte(`"plain"`), &plain))
+	testutil.Nil(t, plain.Raw)
+}
+
+func TestComment_UnmarshalJSON_KeepsRawBody(t *testing.T) {
+	t.Parallel()
+	var c Comment
+	data := `{"id":"7","author":{"displayName":"Jane"},"body":` + rawADF + `,"created":"2026-01-01T00:00:00.000+0000"}`
+	testutil.RequireNoError(t, json.Unmarshal([]byte(data), &c))
+	testutil.Equal(t, c.ID, "7")
+	testutil.Equal(t, c.Author.DisplayName, "Jane")
+	testutil.Equal(t, c.Created, "2026-01-01T00:00:00.000+0000")
+	testutil.Equal(t, string(c.BodyRaw), rawADF)
+	testutil.NotNil(t, c.Body)
+	testutil.Equal(t, c.Body.ToPlainText(), "a < b\n\n")
+
+	var empty Comment
+	testutil.RequireNoError(t, json.Unmarshal([]byte(`{"id":"8","body":null}`), &empty))
+	testutil.Nil(t, empty.Body)
+	testutil.Nil(t, empty.BodyRaw)
+}

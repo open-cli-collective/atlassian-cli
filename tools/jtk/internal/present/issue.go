@@ -64,20 +64,39 @@ var IssueDetailSpec = projection.Registry{
 // the boards/sprints/projects pattern. Labels and Components rows
 // appear only when non-empty in default mode; always in includeOptional.
 func (IssuePresenter) PresentDetail(issue *api.Issue, _ string, includeOptional bool, fulltext bool) *present.OutputModel {
-	sections := []present.Section{
-		msg(fmt.Sprintf("%s  %s", issue.Key, issue.Fields.Summary)),
-	}
+	sections := []present.Section{issueTitle(issue)}
 
 	if includeOptional {
 		sections = append(sections, issueDetailExtendedSections(issue, fulltext)...)
 	} else {
-		sections = append(sections, issueDetailDefaultSections(issue, fulltext)...)
+		sections = append(sections, issueDetailDefaultFields(issue)...)
+		sections = append(sections, issueDescriptionSection(issue, fulltext)...)
 	}
 
 	return &present.OutputModel{Sections: sections}
 }
 
-func issueDetailDefaultSections(issue *api.Issue, fulltext bool) []present.Section {
+// PresentDetailBody is the default detail view with the description in a
+// markdown or adf format, printed in full and last, so everything after the
+// "Description:" line is the body.
+func (IssuePresenter) PresentDetailBody(issue *api.Issue, format BodyFormat) *present.OutputModel {
+	sections := []present.Section{issueTitle(issue)}
+	sections = append(sections, issueDetailDefaultFields(issue)...)
+	if desc := issue.Fields.Description; desc != nil {
+		if body := renderBody(desc.ADF, desc.Raw, format); body != "" {
+			sections = append(sections, msg(""), msg("Description:"), msg(body))
+		}
+	}
+	return &present.OutputModel{Sections: sections}
+}
+
+func issueTitle(issue *api.Issue) present.Section {
+	return msg(fmt.Sprintf("%s  %s", issue.Key, issue.Fields.Summary))
+}
+
+// issueDetailDefaultFields returns the default detail rows between the title
+// and the description.
+func issueDetailDefaultFields(issue *api.Issue) []present.Section {
 	status := issueStatusName(issue)
 	issueType := issueTypeName(issue)
 	priority := issuePriorityName(issue)
@@ -122,8 +141,6 @@ func issueDetailDefaultSections(issue *api.Issue, fulltext bool) []present.Secti
 		}
 		sections = append(sections, msg("Components: "+strings.Join(names, ", ")))
 	}
-
-	sections = append(sections, issueDescriptionSection(issue, fulltext)...)
 
 	return sections
 }

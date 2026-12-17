@@ -23,6 +23,10 @@ jtk comments list PROJ-123
 
 Optional: `--max N` to control page size (default 50). Use `--fulltext` to disable truncation of long comment bodies without changing the table shape.
 
+To read bodies with their links and formatting, use `--body-format markdown`: each comment prints as a `PROJ-123 #ID — Author, Date` line followed by its whole body as Markdown, with a blank line between comments. `--body-format adf` prints each body's ADF JSON as stored, which `--body` accepts back as is. Neither takes `--fields`.
+
+Before `comments update`, read the comment with `--body-format adf` when it has images or attachments, mentions you want to keep as mentions, or `\n`, `\t` or `\\` in its printed Markdown: Markdown leaves images out (so the update drops them), turns mentions, status, emoji and dates into plain text, and `--body` reads those backslash sequences as escapes. Otherwise `--body-format markdown` is easier to edit.
+
 ### Add Comment
 
 The comment text goes through the **required** `--body` flag (or `-b`):
@@ -66,7 +70,7 @@ The `COMMENT_ID` is a numeric ID (e.g., `12345`). If the user refers to the comm
 
 ## Output Format
 
-- **List comments:** A table with ID, author, timestamp, and body; `--fulltext` preserves these columns
+- **List comments:** A table with ID, author, timestamp, and body; `--fulltext` preserves these columns. With `--body-format markdown` or `adf`, one block per comment instead
 - **Add comment:** Confirm comment was added with issue key and a snippet of the comment text
 - **Update comment:** Same detail block as add, with the unchanged comment ID
 

@@ -1,6 +1,6 @@
 # jtk output shapes
 
-`jtk` is text-first. It has no general output-format flag. Use `--id` for an identifier only, `--fields` to project supported fields while retaining the identifier, and `--fulltext` to disable text truncation. `automation export` is the only resource command that emits JSON (a round-trip payload, not an output mode); the control-plane `set-credential --json` envelope is the sole other exception.
+`jtk` is text-first. It has no general output-format flag. Use `--id` for an identifier only, `--fields` to project supported fields while retaining the identifier, and `--fulltext` to disable text truncation. `automation export` is the only resource command that emits JSON (a round-trip payload, not an output mode); the control-plane `set-credential --json` envelope is the sole other exception. `--body-format markdown|adf` on `issues get` and `comments list` prints descriptions and comment bodies in full as Markdown or as their stored ADF JSON, which `--description` and `--body` accept back.
 
 The maintained command contract is [tools/jtk/internal/cmd/OUTPUT_SPEC.md](tools/jtk/internal/cmd/OUTPUT_SPEC.md). This reference shows the real shapes callers can expect.
 

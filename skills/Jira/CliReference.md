@@ -34,7 +34,7 @@ Prompts for: Atlassian instance URL, email, API token (from https://id.atlassian
 | `--no-color` | Disable colored output |
 | `-v, --verbose` | Enable verbose output |
 
-> `automation export` is the only resource command that emits JSON; the control-plane `set-credential --json` envelope is the sole other exception. Use `--id` for scripting composition.
+> `automation export` is the only resource command that emits JSON; the control-plane `set-credential --json` envelope is the sole other exception. `--body-format adf` on `issues get` and `comments list` puts a body's stored ADF JSON, the round-trip payload `--description` and `--body` accept, inside their text output. Use `--id` for scripting composition.
 
 ## Command Structure
 
@@ -56,6 +56,7 @@ jtk [resource] [action] [KEY/ID] [flags]
 | `jtk issues list --project KEY` | List issues in project |
 | `jtk issues list --project KEY --sprint current` | List issues in current sprint |
 | `jtk issues get PROJ-123` | Get issue details |
+| `jtk issues get PROJ-123 --body-format markdown` | Issue details with the whole description as Markdown (links, bold, code, headings kept); `--body-format adf` prints its ADF JSON as stored. Single key, no `--fields`/`--custom-fields` |
 | `jtk issues create --project KEY --type TYPE --summary "TEXT"` | Create issue |
 | `jtk issues update PROJ-123 --field FIELD=VALUE` | Update issue fields |
 | `jtk issues search --jql "JQL"` | Search with JQL query (flag is **required**) |
@@ -180,6 +181,7 @@ Common transition names: "To Do", "In Progress", "In Review", "Done" (instance-d
 | Command | Description |
 |---------|-------------|
 | `jtk comments list PROJ-123` | List comments on issue. Supports `--fields` (columns: `ID`, `AUTHOR`, `CREATED`, `BODY`) |
+| `jtk comments list PROJ-123 --body-format markdown` | Each comment as a `PROJ-123 #ID — Author, Date` line and its whole body as Markdown; `--body-format adf` prints the ADF JSON as stored. No `--fields` |
 | `jtk comments add PROJ-123 --body "TEXT"` | Add comment (`--body` / `-b` is **required**; supports `\n`, `\t`, `\\` escapes) |
 | `jtk comments delete PROJ-123 COMMENT_ID` | Delete a comment |
 
@@ -226,6 +228,7 @@ Common transition names: "To Do", "In Progress", "In Review", "Done" (instance-d
 - Use `--id` global flag for just the primary identifier — works on both reads and mutations, with exactly one identifier per stdout line.
 - **Mutation output:** non-destructive mutations (create, update, assign, transition, add) re-fetch the entity after writing and show the same detail block as the corresponding `get` command. Destructive mutations (delete, remove) emit a confirmation line only. `--id` on any mutation emits just the primary identifier (issue key, comment ID, etc.)
 - Use `--fulltext` global flag to disable truncation of descriptions/comments. `--fulltext` is a no-op when the body field is not selected via `--fields`
+- Use `--body-format markdown` on `issues get` and `comments list` to read a description or comment before rewriting it: link URLs and formatting survive, and the Markdown passed back to `--description`/`--body` gives the same document. Mentions, status, emoji and dates print as text, panels as their content; images, files and macros are left out. `--body-format adf` gives an exact copy that `--description`/`--body` accept as raw ADF
 - Use `--fields` (per-command) to select specific columns in table/block output. Invalid field names error before making API calls
 - Use standard shell tools for filtering: `jtk issues list --project KEY | grep "Bug"`
 

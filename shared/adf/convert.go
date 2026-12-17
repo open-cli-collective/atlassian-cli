@@ -4,6 +4,7 @@ package adf
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/gohugoio/hugo-goldmark-extensions/extras"
@@ -167,6 +168,8 @@ func (c *converter) convertNode(n ast.Node) *Node {
 		return c.convertTable(node)
 	case *ast.TextBlock:
 		return c.convertTextBlockToParagraph(node)
+	case *ast.HTMLBlock:
+		return c.convertHTMLBlock(node)
 	default:
 		return nil
 	}
@@ -247,6 +250,32 @@ func (c *converter) convertTextBlockToParagraph(n *ast.TextBlock) *Node {
 		Type:    "paragraph",
 		Content: content,
 	}
+}
+
+// convertHTMLBlock keeps an HTML block as a paragraph of its text; see rawHTMLText.
+func (c *converter) convertHTMLBlock(n *ast.HTMLBlock) *Node {
+	lines := n.Lines().Sliced(0, n.Lines().Len())
+	if n.HasClosure() {
+		lines = append(slices.Clip(lines), n.ClosureLine)
+	}
+	return &Node{
+		Type:    "paragraph",
+		Content: []*Node{{Type: "text", Text: c.rawHTMLText(lines)}},
+	}
+}
+
+// rawHTMLText returns the source of raw HTML as the text it shows. ADF cannot render
+// HTML, and most <...> in Jira and Confluence text is not HTML anyway: a <placeholder>
+// or List<String> goldmark parses as a tag. Its lines are joined by a space, as a soft
+// line break joins the lines of a paragraph.
+func (c *converter) rawHTMLText(lines []text.Segment) string {
+	parts := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if s := strings.TrimSpace(string(line.Value(c.source))); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 func (c *converter) convertFencedCodeBlock(n *ast.FencedCodeBlock) *Node {
@@ -505,7 +534,11 @@ func (c *converter) convertInlineNode(n ast.Node, marks []*Mark) []*Node {
 		return []*Node{{Type: "text", Text: url, Marks: newMarks}}
 
 	case *ast.RawHTML:
-		return nil
+		adfNode := &Node{Type: "text", Text: c.rawHTMLText(node.Segments.Sliced(0, node.Segments.Len()))}
+		if len(marks) > 0 {
+			adfNode.Marks = marks
+		}
+		return []*Node{adfNode}
 
 	case *ast.Image:
 		var altBuilder strings.Builder

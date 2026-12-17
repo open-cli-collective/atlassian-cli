@@ -1,1 +1,1 @@
-***both*** and **bold *****em***** bold**
+***both*** and **bold *em* bold**

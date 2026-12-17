@@ -1,1 +1,1 @@
-AT&amp;T and © sign
+AT\&amp;T and © sign

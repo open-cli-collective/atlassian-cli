@@ -1,1 +1,1 @@
-[**x**](https://x.y)[ y](https://x.y)
+[**x** y](https://x.y)

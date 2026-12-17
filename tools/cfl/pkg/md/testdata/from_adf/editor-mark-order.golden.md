@@ -1,1 +1,1 @@
-[**bold **](https://x.y)[link](https://x.y) then *a***b**
+[**bold** link](https://x.y) then *a***b**

@@ -39,7 +39,7 @@ func renderMacroBlock(node *adf.Node, renderBlocks func([]*adf.Node) string) (st
 	default:
 		return "", false
 	}
-	return sb.String(), true
+	return strings.TrimSuffix(sb.String(), "\n"), true
 }
 
 // renderPanel converts ADF panel nodes to bracket macro syntax.

@@ -1,1 +1,1 @@
-signal~webapp~frontend and ~~not struck~~
+signal~webapp~frontend and \~\~not struck\~\~

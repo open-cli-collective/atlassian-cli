@@ -1,1 +1,1 @@
-2 * 3 and _x_ and [y](z) and a\b
+2 \* 3 and \_x\_ and [y\](z) and a\b

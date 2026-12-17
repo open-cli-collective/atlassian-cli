@@ -1,7 +1,7 @@
-# not a heading
+\# not a heading
 
-- not a list
+\- not a list
 
-1. not ordered
+1\. not ordered
 
-> not a quote
+\> not a quote

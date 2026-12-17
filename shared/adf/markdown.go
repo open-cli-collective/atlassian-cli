@@ -1,17 +1,28 @@
 package adf
 
 import (
-	"fmt"
+	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // BlockRenderer renders a block node in a tool's own syntax. It returns the
-// node's Markdown and true, or false to leave the node to MarkdownRenderer.
-// renderBlocks renders child block nodes as Markdown.
+// node's Markdown, without a trailing newline, and true; or false to leave the
+// node to MarkdownRenderer. renderBlocks renders child block nodes as Markdown.
 type BlockRenderer func(node *Node, renderBlocks func([]*Node) string) (string, bool)
 
 // MarkdownRenderer renders an ADF document as Markdown, the reverse of
-// ToDocument. Block, when set, is offered every block node first.
+// ToDocument: for the nodes and marks ToDocument produces, ToDocument of the
+// output gives the document back. Block, when set, is offered every block node
+// first.
+//
+// Content with no Markdown form prints as text: a mention, status or emoji its
+// text, a date as YYYY-MM-DD, a smart link (inlineCard, blockCard, embedCard)
+// as an autolink. Panels, expands and other containers print their content.
+// Media and bodiless extensions print nothing. Underline, color, sub- and
+// superscript marks are dropped.
 type MarkdownRenderer struct {
 	Block BlockRenderer
 }
@@ -27,198 +38,135 @@ func (r MarkdownRenderer) Render(doc *Document) string {
 	if doc == nil {
 		return ""
 	}
-	var sb strings.Builder
-	r.renderBlockNodes(&sb, doc.Content, 0, false)
-
-	result := strings.TrimRight(sb.String(), "\n")
-	if result != "" {
-		result += "\n"
+	md := r.blocks(doc.Content)
+	if md == "" {
+		return ""
 	}
-	return result
+	return md + "\n"
 }
 
-// renderBlockNodes renders a slice of block-level ADF nodes as markdown.
-func (r MarkdownRenderer) renderBlockNodes(sb *strings.Builder, nodes []*Node, depth int, inList bool) {
-	for i, node := range nodes {
-		r.renderBlockNode(sb, node, depth, inList)
-
-		// Add blank line between top-level block nodes (not inside lists).
-		if !inList && i < len(nodes)-1 {
-			sb.WriteString("\n")
+// blocks renders block nodes separated by a blank line. A node that renders
+// empty, such as an empty paragraph, leaves no blank line behind.
+func (r MarkdownRenderer) blocks(nodes []*Node) string {
+	parts := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		if md := r.block(node); md != "" {
+			parts = append(parts, md)
 		}
 	}
+	return strings.Join(parts, "\n\n")
 }
 
-// renderBlockNode renders a single block-level ADF node as markdown.
-func (r MarkdownRenderer) renderBlockNode(sb *strings.Builder, node *Node, depth int, inList bool) {
+func (r MarkdownRenderer) block(node *Node) string {
 	if r.Block != nil {
-		renderBlocks := func(nodes []*Node) string {
-			var inner strings.Builder
-			r.renderBlockNodes(&inner, nodes, depth, false)
-			return inner.String()
-		}
-		if md, ok := r.Block(node, renderBlocks); ok {
-			sb.WriteString(md)
-			return
+		if md, ok := r.Block(node, r.blocks); ok {
+			return md
 		}
 	}
 
 	switch node.Type {
-	case "heading":
-		renderHeading(sb, node)
 	case "paragraph":
-		renderParagraph(sb, node)
-	case "bulletList":
-		r.renderBulletList(sb, node, depth)
-	case "orderedList":
-		r.renderOrderedList(sb, node, depth)
+		return renderInline(node.Content, false)
+	case "heading":
+		level, _ := intAttr(node, "level")
+		level = min(max(level, 1), 6)
+		return strings.Repeat("#", level) + " " + renderInline(node.Content, false)
+	case "bulletList", "orderedList":
+		return r.list(node)
 	case "codeBlock":
-		renderCodeBlock(sb, node)
+		return renderCodeBlock(node)
 	case "blockquote":
-		r.renderBlockquote(sb, node, depth)
+		return prefixLines(r.blocks(node.Content), "> ")
 	case "table":
-		renderTable(sb, node)
+		return r.table(node)
 	case "rule":
-		sb.WriteString("---\n")
-	case "mediaSingle", "mediaGroup":
-		// Media nodes can't be represented in markdown; skip silently.
+		return "---"
+	case "blockCard", "embedCard":
+		if url := stringAttr(node, "url"); url != "" {
+			return "<" + url + ">"
+		}
+		return ""
+	case "mediaSingle", "mediaGroup", "extension":
+		return ""
+	}
+
+	switch {
+	case hasInlineContent(node):
+		return renderInline(node.Content, false)
+	case len(node.Content) > 0:
+		return r.blocks(node.Content)
 	default:
-		// Unknown block node: render children as best effort.
-		if len(node.Content) > 0 {
-			r.renderBlockNodes(sb, node.Content, depth, inList)
-		} else if node.Text != "" {
-			sb.WriteString(node.Text)
-			sb.WriteString("\n")
+		return escapeText(node.Text, true)
+	}
+}
+
+// list renders a bullet or ordered list. A list item's content is indented by
+// the width of its marker, so the item's later blocks and nested lists stay in it.
+func (r MarkdownRenderer) list(node *Node) string {
+	n := 1
+	if node.Type == "orderedList" {
+		if order, ok := intAttr(node, "order"); ok {
+			n = order
 		}
 	}
-}
-
-func renderHeading(sb *strings.Builder, node *Node) {
-	level := 1
-	if l, ok := node.Attrs["level"]; ok {
-		switch v := l.(type) {
-		case float64:
-			level = int(v)
-		case int:
-			level = v
-		}
-	}
-	if level < 1 {
-		level = 1
-	}
-	if level > 6 {
-		level = 6
-	}
-
-	sb.WriteString(strings.Repeat("#", level))
-	sb.WriteString(" ")
-	renderInlineNodes(sb, node.Content)
-	sb.WriteString("\n")
-}
-
-func renderParagraph(sb *strings.Builder, node *Node) {
-	renderInlineNodes(sb, node.Content)
-	sb.WriteString("\n")
-}
-
-func (r MarkdownRenderer) renderBulletList(sb *strings.Builder, node *Node, depth int) {
+	items := make([]string, 0, len(node.Content))
 	for _, item := range node.Content {
-		if item.Type == "listItem" {
-			r.renderListItem(sb, item, depth, "- ")
+		if item.Type != "listItem" {
+			continue
 		}
+		marker := "- "
+		if node.Type == "orderedList" {
+			marker = strconv.Itoa(n) + ". "
+			n++
+		}
+		body := r.listItemBody(item)
+		if body == "" {
+			items = append(items, strings.TrimSpace(marker))
+			continue
+		}
+		indented := prefixLines(body, strings.Repeat(" ", len(marker)))
+		items = append(items, marker+strings.TrimPrefix(indented, strings.Repeat(" ", len(marker))))
 	}
+	return strings.Join(items, "\n")
 }
 
-func (r MarkdownRenderer) renderOrderedList(sb *strings.Builder, node *Node, depth int) {
-	start := 1
-	if s, ok := node.Attrs["order"]; ok {
-		switch v := s.(type) {
-		case float64:
-			start = int(v)
-		case int:
-			start = v
+// listItemBody renders a list item's blocks. A nested list follows the line
+// before it; any other block follows a blank line, so a second paragraph is not
+// read as a continuation of the first.
+func (r MarkdownRenderer) listItemBody(item *Node) string {
+	var sb strings.Builder
+	for _, child := range item.Content {
+		md := r.block(child)
+		if md == "" {
+			continue
 		}
-	}
-
-	for i, item := range node.Content {
-		if item.Type == "listItem" {
-			prefix := fmt.Sprintf("%d. ", start+i)
-			r.renderListItem(sb, item, depth, prefix)
-		}
-	}
-}
-
-func (r MarkdownRenderer) renderListItem(sb *strings.Builder, node *Node, depth int, prefix string) {
-	indent := strings.Repeat("  ", depth)
-
-	for i, child := range node.Content {
-		switch child.Type {
-		case "paragraph":
-			if i == 0 {
-				sb.WriteString(indent)
-				sb.WriteString(prefix)
+		if sb.Len() > 0 {
+			if child.Type == "bulletList" || child.Type == "orderedList" {
+				sb.WriteString("\n")
 			} else {
-				// Continuation paragraphs inside a list item get indent only.
-				sb.WriteString(indent)
-				sb.WriteString(strings.Repeat(" ", len(prefix)))
+				sb.WriteString("\n\n")
 			}
-			renderInlineNodes(sb, child.Content)
-			sb.WriteString("\n")
-		case "bulletList":
-			r.renderBulletList(sb, child, depth+1)
-		case "orderedList":
-			r.renderOrderedList(sb, child, depth+1)
-		case "codeBlock":
-			renderCodeBlock(sb, child)
-		default:
-			// First child gets the bullet prefix; others are indented.
-			if i == 0 {
-				sb.WriteString(indent)
-				sb.WriteString(prefix)
-			}
-			r.renderBlockNode(sb, child, depth, true)
 		}
+		sb.WriteString(md)
 	}
+	return sb.String()
 }
 
-func renderCodeBlock(sb *strings.Builder, node *Node) {
-	lang := ""
-	if l, ok := node.Attrs["language"]; ok {
-		if s, ok := l.(string); ok {
-			lang = s
-		}
-	}
-
-	sb.WriteString("```")
-	sb.WriteString(lang)
-	sb.WriteString("\n")
-
+func renderCodeBlock(node *Node) string {
+	var code strings.Builder
 	for _, child := range node.Content {
 		if child.Type == "text" {
-			sb.WriteString(child.Text)
+			code.WriteString(child.Text)
 		}
 	}
-	sb.WriteString("\n```\n")
+	fence := strings.Repeat("`", max(3, longestRun(code.String(), '`')+1))
+	return fence + stringAttr(node, "language") + "\n" + code.String() + "\n" + fence
 }
 
-func (r MarkdownRenderer) renderBlockquote(sb *strings.Builder, node *Node, depth int) {
-	// Render children into a temporary buffer, then prefix each line with "> ".
-	var inner strings.Builder
-	r.renderBlockNodes(&inner, node.Content, depth, false)
-
-	for _, line := range strings.Split(strings.TrimRight(inner.String(), "\n"), "\n") {
-		sb.WriteString("> ")
-		sb.WriteString(line)
-		sb.WriteString("\n")
-	}
-}
-
-func renderTable(sb *strings.Builder, node *Node) {
-	if len(node.Content) == 0 {
-		return
-	}
-
-	// Collect all rows.
+// table renders a GFM table. GFM has no table without a header row, so the
+// first row is the header. A cell holds one line: its blocks are joined by
+// spaces and its pipes escaped.
+func (r MarkdownRenderer) table(node *Node) string {
 	var rows [][]string
 	for _, row := range node.Content {
 		if row.Type != "tableRow" {
@@ -226,178 +174,432 @@ func renderTable(sb *strings.Builder, node *Node) {
 		}
 		var cells []string
 		for _, cell := range row.Content {
-			if cell.Type != "tableCell" && cell.Type != "tableHeader" {
-				continue
+			if cell.Type == "tableCell" || cell.Type == "tableHeader" {
+				cells = append(cells, r.tableCell(cell))
 			}
-			var cellBuf strings.Builder
-			for _, child := range cell.Content {
-				if child.Type == "paragraph" {
-					renderInlineNodes(&cellBuf, child.Content)
-				}
-			}
-			cells = append(cells, strings.TrimSpace(cellBuf.String()))
 		}
 		rows = append(rows, cells)
 	}
-
 	if len(rows) == 0 {
-		return
+		return ""
 	}
 
-	// Determine column count from the widest row.
-	maxCols := 0
+	cols := 0
 	for _, row := range rows {
-		if len(row) > maxCols {
-			maxCols = len(row)
-		}
+		cols = max(cols, len(row))
 	}
-
-	// Pad short rows.
+	widths := make([]int, cols)
+	for i := range widths {
+		widths[i] = 3
+	}
 	for i := range rows {
-		for len(rows[i]) < maxCols {
+		for len(rows[i]) < cols {
 			rows[i] = append(rows[i], "")
 		}
+		for j, cell := range rows[i] {
+			widths[j] = max(widths[j], len(cell))
+		}
 	}
 
-	// Determine column widths.
-	widths := make([]int, maxCols)
-	for _, row := range rows {
+	lines := make([]string, 0, len(rows)+1)
+	for i, row := range rows {
+		var sb strings.Builder
+		sb.WriteString("|")
 		for j, cell := range row {
-			if len(cell) > widths[j] {
-				widths[j] = len(cell)
+			sb.WriteString(" " + cell + strings.Repeat(" ", widths[j]-len(cell)) + " |")
+		}
+		lines = append(lines, sb.String())
+		if i == 0 {
+			var sep strings.Builder
+			sep.WriteString("|")
+			for _, w := range widths {
+				sep.WriteString(strings.Repeat("-", w+2) + "|")
 			}
+			lines = append(lines, sep.String())
 		}
 	}
-	// Ensure minimum width of 3 for the separator.
-	for i := range widths {
-		if widths[i] < 3 {
-			widths[i] = 3
-		}
-	}
-
-	// Render header row.
-	sb.WriteString("|")
-	for j, cell := range rows[0] {
-		sb.WriteString(" ")
-		sb.WriteString(cell)
-		sb.WriteString(strings.Repeat(" ", widths[j]-len(cell)))
-		sb.WriteString(" |")
-	}
-	sb.WriteString("\n")
-
-	// Render separator.
-	sb.WriteString("|")
-	for _, w := range widths {
-		sb.WriteString(strings.Repeat("-", w+2))
-		sb.WriteString("|")
-	}
-	sb.WriteString("\n")
-
-	// Render data rows.
-	for _, row := range rows[1:] {
-		sb.WriteString("|")
-		for j, cell := range row {
-			sb.WriteString(" ")
-			sb.WriteString(cell)
-			sb.WriteString(strings.Repeat(" ", widths[j]-len(cell)))
-			sb.WriteString(" |")
-		}
-		sb.WriteString("\n")
-	}
+	return strings.Join(lines, "\n")
 }
 
-// renderInlineNodes renders a slice of inline ADF nodes (text, marks) as markdown.
-func renderInlineNodes(sb *strings.Builder, nodes []*Node) {
+func (r MarkdownRenderer) tableCell(cell *Node) string {
+	parts := make([]string, 0, len(cell.Content))
+	for _, child := range cell.Content {
+		var md string
+		if child.Type == "paragraph" {
+			md = renderInline(child.Content, true)
+		} else {
+			md = strings.ReplaceAll(r.block(child), "\n", " ")
+		}
+		if md = strings.TrimSpace(md); md != "" {
+			parts = append(parts, md)
+		}
+	}
+	return strings.ReplaceAll(strings.Join(parts, " "), "|", `\|`)
+}
+
+// renderInline renders inline nodes. A mark spanning several nodes is opened
+// once and closed once, so **see [PR](url) now** stays one bold run. In a table
+// cell a hard break becomes a space.
+func renderInline(nodes []*Node, inCell bool) string {
+	w := inlineWriter{inCell: inCell, lineStart: true}
+	for _, node := range mergeText(nodes) {
+		w.node(node)
+	}
+	w.closeTo(nil)
+	w.flushSpace()
+	return w.sb.String()
+}
+
+// mergeText joins adjacent text nodes with the same marks, so escaping sees
+// whole words: ToDocument splits "snake_case" into "snake" and "_case".
+func mergeText(nodes []*Node) []*Node {
+	out := make([]*Node, 0, len(nodes))
 	for _, node := range nodes {
-		renderInlineNode(sb, node)
+		if last := len(out) - 1; last >= 0 && node.Type == "text" && out[last].Type == "text" && sameMarks(out[last].Marks, node.Marks) {
+			merged := *out[last]
+			merged.Text += node.Text
+			out[last] = &merged
+			continue
+		}
+		out = append(out, node)
 	}
+	return out
 }
 
-func renderInlineNode(sb *strings.Builder, node *Node) {
+func sameMarks(a, b []*Mark) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Type != b[i].Type || !reflect.DeepEqual(a[i].Attrs, b[i].Attrs) {
+			return false
+		}
+	}
+	return true
+}
+
+type inlineWriter struct {
+	sb        strings.Builder
+	open      []*Mark // open marks, outermost first
+	space     string  // trailing whitespace held back until the next marks are known
+	inCell    bool
+	lineStart bool
+}
+
+func (w *inlineWriter) node(node *Node) {
 	switch node.Type {
 	case "text":
-		renderTextWithMarks(sb, node)
+		w.text(node.Text, node.Marks)
 	case "hardBreak":
-		sb.WriteString("  \n")
+		if w.inCell {
+			w.text(" ", nil)
+			return
+		}
+		w.closeTo(nil)
+		w.flushSpace()
+		w.sb.WriteString("  \n")
+		w.lineStart = true
+	case "mention", "status":
+		w.text(stringAttr(node, "text"), node.Marks)
+	case "emoji":
+		w.text(stringAttr(node, "shortName"), node.Marks)
+	case "date":
+		w.text(formatDate(stringAttr(node, "timestamp")), node.Marks)
 	case "inlineCard":
-		if url, ok := node.Attrs["url"]; ok {
-			if s, ok := url.(string); ok {
-				sb.WriteString(s)
-			}
+		if url := stringAttr(node, "url"); url != "" {
+			w.literal("<"+url+">", node.Marks)
 		}
 	default:
-		// Unknown inline node: output text if present.
-		if node.Text != "" {
-			sb.WriteString(node.Text)
-		}
+		w.text(node.Text, node.Marks)
 	}
 }
 
-// renderTextWithMarks wraps text in appropriate markdown formatting
-// based on the marks applied to the text node.
-func renderTextWithMarks(sb *strings.Builder, node *Node) {
-	text := node.Text
+// text writes text with its marks. Whitespace at either end of an emphasis run
+// moves outside its delimiters, since "**see **now" is not bold in Markdown.
+func (w *inlineWriter) text(text string, marks []*Mark) {
 	if text == "" {
 		return
 	}
-
-	// Check for link mark — needs special handling.
-	var linkMark *Mark
-	hasCode := false
-	hasStrong := false
-	hasEm := false
-	hasStrike := false
-
-	for _, mark := range node.Marks {
-		switch mark.Type {
-		case "link":
-			linkMark = mark
-		case "code":
-			hasCode = true
-		case "strong":
-			hasStrong = true
-		case "em":
-			hasEm = true
-		case "strike":
-			hasStrike = true
-		}
-	}
-
-	// Code mark takes precedence — no nesting inside backticks.
-	if hasCode {
-		sb.WriteString("`")
-		sb.WriteString(text)
-		sb.WriteString("`")
-		return
-	}
-
-	// Build the formatted text with marks.
-	if hasStrike {
-		text = "~~" + text + "~~"
-	}
-	if hasEm {
-		text = "*" + text + "*"
-	}
-	if hasStrong {
-		text = "**" + text + "**"
-	}
-
-	if linkMark != nil {
-		href := ""
-		if h, ok := linkMark.Attrs["href"]; ok {
-			if s, ok := h.(string); ok {
-				href = s
+	marks, code := markdownMarks(marks)
+	if code {
+		// ADF forbids code next to strong, em and strike, so inline code in a bold
+		// run carries none of them. Keeping the run open around it writes
+		// **run `make`**, which ToDocument reads back as the same nodes.
+		var around []*Mark
+		for _, m := range w.open {
+			if m.Type != "link" && !containsMark(marks, m) {
+				around = append(around, m)
 			}
 		}
-		if href != "" {
-			sb.WriteString("[")
-			sb.WriteString(text)
-			sb.WriteString("](")
-			sb.WriteString(href)
-			sb.WriteString(")")
-			return
+		w.setMarks(append(around, marks...))
+		w.sb.WriteString(codeSpan(text))
+		w.lineStart = false
+		return
+	}
+	core := strings.TrimLeft(text, " \t")
+	if core == "" {
+		w.closeTo(marks)
+		w.space += text
+		return
+	}
+	w.closeTo(marks)
+	w.space += text[:len(text)-len(core)]
+	trimmed := strings.TrimRight(core, " \t")
+	w.setMarks(marks)
+	w.sb.WriteString(escapeText(trimmed, w.lineStart))
+	w.lineStart = false
+	w.space = core[len(trimmed):]
+}
+
+// literal writes Markdown that needs no escaping, such as an autolink.
+func (w *inlineWriter) literal(md string, marks []*Mark) {
+	marks, _ = markdownMarks(marks)
+	w.setMarks(marks)
+	w.sb.WriteString(md)
+	w.lineStart = false
+}
+
+// setMarks closes the open marks the next node does not carry and opens the ones
+// it adds. Held-back whitespace goes after the closing delimiters and before the
+// opening ones.
+func (w *inlineWriter) setMarks(marks []*Mark) {
+	w.closeTo(marks)
+	w.flushSpace()
+	for _, m := range marks {
+		if containsMark(w.open, m) {
+			continue
+		}
+		w.sb.WriteString(openDelimiter(m))
+		w.open = append(w.open, m)
+		w.lineStart = false
+	}
+}
+
+// closeTo closes the open marks from the first one marks does not carry; the
+// marks inside it close too, since delimiters nest.
+func (w *inlineWriter) closeTo(marks []*Mark) {
+	keep := 0
+	for keep < len(w.open) && containsMark(marks, w.open[keep]) {
+		keep++
+	}
+	for i := len(w.open) - 1; i >= keep; i-- {
+		w.sb.WriteString(closeDelimiter(w.open[i]))
+	}
+	w.open = w.open[:keep]
+}
+
+func (w *inlineWriter) flushSpace() {
+	w.sb.WriteString(w.space)
+	w.space = ""
+}
+
+// markdownMarks returns the marks Markdown can write, in the order given, and
+// whether the code mark is among them. Code is written as a code span inside
+// the other marks.
+func markdownMarks(marks []*Mark) ([]*Mark, bool) {
+	var out []*Mark
+	code := false
+	for _, m := range marks {
+		switch m.Type {
+		case "strong", "em", "strike":
+			out = append(out, m)
+		case "link":
+			if markHref(m) != "" {
+				out = append(out, m)
+			}
+		case "code":
+			code = true
 		}
 	}
+	return out, code
+}
 
-	sb.WriteString(text)
+func containsMark(marks []*Mark, m *Mark) bool {
+	for _, other := range marks {
+		if other.Type == m.Type && (m.Type != "link" || markHref(other) == markHref(m)) {
+			return true
+		}
+	}
+	return false
+}
+
+func markHref(m *Mark) string {
+	href, _ := m.Attrs["href"].(string)
+	return href
+}
+
+func openDelimiter(m *Mark) string {
+	switch m.Type {
+	case "strong":
+		return "**"
+	case "em":
+		return "*"
+	case "strike":
+		return "~~"
+	default: // link
+		return "["
+	}
+}
+
+func closeDelimiter(m *Mark) string {
+	if m.Type != "link" {
+		return openDelimiter(m)
+	}
+	href := markHref(m)
+	if strings.ContainsAny(href, " <>") || strings.Count(href, "(") != strings.Count(href, ")") {
+		href = "<" + href + ">"
+	}
+	return "](" + href + ")"
+}
+
+// codeSpan wraps text in enough backticks to hold the backticks inside it.
+func codeSpan(text string) string {
+	fence := strings.Repeat("`", longestRun(text, '`')+1)
+	if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") ||
+		(strings.HasPrefix(text, " ") && strings.HasSuffix(text, " ") && strings.TrimSpace(text) != "") {
+		text = " " + text + " "
+	}
+	return fence + text + fence
+}
+
+var (
+	autolinkStart  = regexp.MustCompile(`^<([A-Za-z][A-Za-z0-9+.\-]{1,31}:|[^\s<>@]+@[^\s<>]+>)`)
+	orderedLineEnd = regexp.MustCompile(`^[0-9]{1,9}[.)]([ \t]|$)`)
+)
+
+// escapeText backslash-escapes the characters Markdown would read as syntax in
+// text, so ToDocument reads the text back as written. lineStart marks text that
+// begins a line, where #, >, list markers and setext underlines are syntax.
+func escapeText(text string, lineStart bool) string {
+	var sb strings.Builder
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if lineStart && i == 0 {
+			if m := orderedLineEnd.FindString(text); m != "" {
+				end := strings.IndexAny(text, ".)")
+				sb.WriteString(text[:end] + `\` + text[end:end+1])
+				i = end
+				continue
+			}
+		}
+		if needsEscape(text, i, lineStart && i == 0) {
+			sb.WriteByte('\\')
+		}
+		sb.WriteByte(c)
+	}
+	return sb.String()
+}
+
+func needsEscape(text string, i int, lineStart bool) bool {
+	c := text[i]
+	next := byte(0)
+	if i+1 < len(text) {
+		next = text[i+1]
+	}
+	prev := byte(0)
+	if i > 0 {
+		prev = text[i-1]
+	}
+	switch c {
+	case '\\':
+		return next == 0 || isASCIIPunct(next)
+	case '`', '*':
+		return true
+	case '_':
+		return !isAlnum(prev) || !isAlnum(next)
+	case '~':
+		return prev == '~' || next == '~'
+	case ']':
+		return next == '(' || next == '[' || next == ':'
+	case '<':
+		return autolinkStart.MatchString(text[i:])
+	case '&':
+		return entityEnd([]byte(text[i:])) > 0
+	case '#', '>':
+		return lineStart
+	case '-':
+		return lineStart && (next == 0 || next == ' ' || next == '\t' || onlyChar(text, '-'))
+	case '+':
+		return lineStart && (next == 0 || next == ' ' || next == '\t')
+	case '=':
+		return lineStart && onlyChar(text, '=')
+	}
+	return false
+}
+
+func onlyChar(text string, c byte) bool {
+	return strings.Trim(text, string(c)+" \t") == ""
+}
+
+func isAlnum(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+func isASCIIPunct(c byte) bool {
+	return c >= '!' && c <= '/' || c >= ':' && c <= '@' || c >= '[' && c <= '`' || c >= '{' && c <= '~'
+}
+
+func longestRun(s string, c byte) int {
+	longest, run := 0, 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == c {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	return longest
+}
+
+// prefixLines puts prefix before every line of md; blank lines get the prefix
+// without its trailing spaces.
+func prefixLines(md, prefix string) string {
+	lines := strings.Split(md, "\n")
+	for i, line := range lines {
+		if line == "" {
+			lines[i] = strings.TrimRight(prefix, " ")
+		} else {
+			lines[i] = prefix + line
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// hasInlineContent reports whether node holds inline nodes directly, as a
+// taskItem or decisionItem does, rather than blocks.
+func hasInlineContent(node *Node) bool {
+	if len(node.Content) == 0 {
+		return false
+	}
+	switch node.Content[0].Type {
+	case "text", "hardBreak", "mention", "emoji", "status", "date", "inlineCard":
+		return true
+	}
+	return false
+}
+
+// formatDate formats a date node's timestamp, milliseconds since the epoch, as
+// YYYY-MM-DD in UTC, the date Jira shows.
+func formatDate(timestamp string) string {
+	ms, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil {
+		return timestamp
+	}
+	return time.UnixMilli(ms).UTC().Format("2006-01-02")
+}
+
+func intAttr(node *Node, key string) (int, bool) {
+	switch v := node.Attrs[key].(type) {
+	case float64:
+		return int(v), true
+	case int:
+		return v, true
+	}
+	return 0, false
+}
+
+func stringAttr(node *Node, key string) string {
+	s, _ := node.Attrs[key].(string)
+	return s
 }

@@ -1,1 +1,1 @@
-`code`
+[`code`](https://x.y)

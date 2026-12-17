@@ -1,3 +1,3 @@
 1. one
-  - inner
+   - inner
 2. two

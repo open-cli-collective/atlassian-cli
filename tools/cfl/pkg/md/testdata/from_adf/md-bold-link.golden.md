@@ -1,1 +1,1 @@
-[**PROJ-1**](https://x.y/1)
+**[PROJ-1](https://x.y/1)**

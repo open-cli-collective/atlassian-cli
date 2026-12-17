@@ -4,7 +4,7 @@ Panel body
 
 Hidden
 
-
+<https://example.com/card>
 
 [SOME-MACRO]
 

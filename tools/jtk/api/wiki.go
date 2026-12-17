@@ -339,9 +339,9 @@ func convertWikiTextFormatting(text string) string {
 	// Require whitespace or start/end of string around delimiters.
 	text = replaceWikiFormatting(text, wikiUnderlineOuter, wikiUnderlineInner, "++", "++")
 
-	// Citation: ??text?? -> <cite>text</cite>
+	// Citation: ??text?? -> *text*. ADF has no citation mark, and Jira shows a citation in italics.
 	citePattern := regexp.MustCompile(`\?\?([^?]+)\?\?`)
-	text = citePattern.ReplaceAllString(text, "<cite>$1</cite>")
+	text = citePattern.ReplaceAllString(text, "*$1*")
 
 	return text
 }

@@ -1,8 +1,10 @@
 package api //nolint:revive // package name is intentional
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/open-cli-collective/atlassian-go/adf"
 	"github.com/open-cli-collective/atlassian-go/testutil"
 )
 
@@ -198,6 +200,11 @@ func TestWikiToADFMarkdown(t *testing.T) {
 			name:     "underline converted to double plus for goldmark extras",
 			input:    "h1. Note\n\nThis is +important+ text",
 			expected: "# Note\n\nThis is ++important++ text",
+		},
+		{
+			name:     "citation converted to italics",
+			input:    "h1. Quote\n\nAs ??Someone Famous?? said.",
+			expected: "# Quote\n\nAs *Someone Famous* said.",
 		},
 	}
 
@@ -451,4 +458,24 @@ func TestMarkdownToADFWithWikiMarkup(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMarkdownToADF_WikiCitationIsItalic(t *testing.T) {
+	t.Parallel()
+	doc := MarkdownToADF("h1. Quote\n\nAs ??Someone Famous?? said.")
+	testutil.NotNil(t, doc)
+	testutil.Equal(t, len(doc.Content), 2)
+
+	var texts []string
+	var cite *adf.Node
+	for _, node := range doc.Content[1].Content {
+		texts = append(texts, node.Text)
+		if node.Text == "Someone Famous" {
+			cite = node
+		}
+	}
+	testutil.Equal(t, strings.Join(texts, ""), "As Someone Famous said.")
+	testutil.NotNil(t, cite)
+	testutil.Equal(t, len(cite.Marks), 1)
+	testutil.Equal(t, cite.Marks[0].Type, "em")
 }

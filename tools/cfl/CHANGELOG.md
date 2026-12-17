@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- `page edit` and `page create` no longer drop text in angle brackets. `<x>` and `List<String>` lost their bracketed part and a paragraph holding only `<ticket-key>` disappeared, because markdown reads them as HTML tags and the converter dropped HTML; a page read as markdown from ADF and written back lost them too. HTML is now kept as the text it was written as, since ADF cannot render it. This is a visible change: real HTML tags such as `<span>`, `<br>` and `<!-- … -->` now show as text instead of being dropped. `--legacy` storage writes are unchanged.
 - `page delete`, `attachment delete`, `space delete` and `config clear` now fail with a `--force` hint when stdin is not a terminal. They used to wait on an open pipe, or read end-of-input as "no", print a cancel message and exit 0, so a script or agent read the cancelled command as a success.
 - A fenced code block indented inside a list item or a blockquote is now left as written by `[[wiki link]]` and bracket-macro conversion, as a fence at the start of a line already was. Its wiki links used to become markdown links and its macros placeholder text such as `CFADFM0ENDA`.
 - A failed `attachment download` or `page export` no longer prints the signed media URL it was redirected to. An error shows a URL without its query and userinfo.

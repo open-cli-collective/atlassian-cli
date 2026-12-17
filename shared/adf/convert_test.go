@@ -599,7 +599,7 @@ func TestToJSON_AutoLink(t *testing.T) {
 	testutil.True(t, foundAutoLink, "expected to find auto-linked URL")
 }
 
-func TestToJSON_RawHTMLDropped(t *testing.T) {
+func TestToJSON_RawHTMLKeptAsText(t *testing.T) {
 	t.Parallel()
 	input := "Before <span>raw</span> after"
 	result, err := ToJSON([]byte(input))
@@ -612,14 +612,103 @@ func TestToJSON_RawHTMLDropped(t *testing.T) {
 	testutil.RequireEqual(t, len(doc.Content), 1)
 	para := doc.Content[0]
 
-	// Raw HTML should be dropped; surrounding text should remain
+	// ADF cannot render HTML, so the tags stay as the text they were written as.
 	var allText string
 	for _, node := range para.Content {
 		allText += node.Text
 	}
-	testutil.Contains(t, allText, "Before")
-	testutil.Contains(t, allText, "after")
-	testutil.NotContains(t, allText, "<span>")
+	testutil.Equal(t, allText, input)
+}
+
+// inlineSpans describes inline nodes as their text, followed by their mark types in
+// braces when they have any.
+func inlineSpans(nodes []*Node) []string {
+	spans := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		span := n.Text
+		if len(n.Marks) > 0 {
+			var types []string
+			for _, m := range n.Marks {
+				types = append(types, m.Type)
+			}
+			span += "{" + strings.Join(types, ",") + "}"
+		}
+		spans = append(spans, span)
+	}
+	return spans
+}
+
+func TestToDocument_KeepsInlineRawHTMLAsText(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, markdown string
+		want           []string
+	}{
+		{"placeholder", "Use <x> as placeholder", []string{"Use ", "<x>", " as placeholder"}},
+		{"generic type", "returns List<String> here", []string{"returns List", "<String>", " here"}},
+		{"span", "Before <span>raw</span> after", []string{"Before ", "<span>", "raw", "</span>", " after"}},
+		{"line break tag", "line<br>next", []string{"line", "<br>", "next"}},
+		{"comment", "a <!-- note --> b", []string{"a ", "<!-- note -->", " b"}},
+		{"in bold", "**bold <x> text**", []string{"bold {strong}", "<x>{strong}", " text{strong}"}},
+		{"tag across lines", "x <a\nhref=\"y\"> z", []string{"x ", `<a href="y">`, " z"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			doc := ToDocument(c.markdown)
+			testutil.RequireEqual(t, len(doc.Content), 1)
+			got := inlineSpans(doc.Content[0].Content)
+			if strings.Join(got, "|") != strings.Join(c.want, "|") {
+				t.Errorf("spans = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestToDocument_KeepsHTMLBlockAsParagraph(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, block, want string }{
+		{"placeholder", "<ticket-key>", "<ticket-key>"},
+		{"comment", "<!-- note -->", "<!-- note -->"},
+		{"lines joined like a paragraph", "<div>\nhello\n</div>", "<div> hello </div>"},
+		{"closure line", "<!--\nnote\n-->", "<!-- note -->"},
+		{"closure line after indented line", "<pre>\n  code\n</pre>", "<pre> code </pre>"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			// Paragraphs around the block keep ToDocument from falling back to the raw input.
+			doc := ToDocument("before\n\n" + c.block + "\n\nafter")
+			testutil.RequireEqual(t, len(doc.Content), 3)
+			para := doc.Content[1]
+			testutil.Equal(t, para.Type, "paragraph")
+			got := inlineSpans(para.Content)
+			if strings.Join(got, "|") != c.want {
+				t.Errorf("spans = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestToDocument_LiteralAngleBracketsUnchanged(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, markdown string
+		want           []string
+	}{
+		{"autolink", "<https://example.com>", []string{"https://example.com{link}"}},
+		{"code span", "`<x>`", []string{"<x>{code}"}},
+		{"escaped bracket", `\<x>`, []string{"<x>"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := inlineSpans(ToDocument(c.markdown).Content[0].Content)
+			if strings.Join(got, "|") != strings.Join(c.want, "|") {
+				t.Errorf("spans = %q, want %q", got, c.want)
+			}
+		})
+	}
 }
 
 func TestSplitLines(t *testing.T) {

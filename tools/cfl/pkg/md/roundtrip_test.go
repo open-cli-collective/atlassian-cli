@@ -283,6 +283,35 @@ func TestRoundtrip_LiteralEntityThroughStorageRead(t *testing.T) {
 	testutil.Equal(t, got.String(), want)
 }
 
+// TestRoundtrip_AngleBracketTextThroughADFRead verifies that a page read from ADF
+// keeps text written in angle brackets when written back. The read emits it as is,
+// so the write sees <x> as raw HTML and must keep it as text.
+func TestRoundtrip_AngleBracketTextThroughADFRead(t *testing.T) {
+	t.Parallel()
+	adfIn := `{"type":"doc","version":1,"content":[` +
+		`{"type":"paragraph","content":[{"type":"text","text":"Use <x> for List<String>"}]},` +
+		`{"type":"paragraph","content":[{"type":"text","text":"<ticket-key>"}]},` +
+		`{"type":"paragraph","content":[{"type":"text","text":"end"}]}]}`
+	want := []string{"Use <x> for List<String>", "<ticket-key>", "end"}
+
+	markdown, err := FromADF(adfIn)
+	testutil.RequireNoError(t, err)
+	adfJSON, err := ToADF([]byte(markdown))
+	testutil.RequireNoError(t, err)
+
+	var doc ADFDocument
+	testutil.RequireNoError(t, json.Unmarshal([]byte(adfJSON), &doc))
+	var got []string
+	for _, para := range doc.Content {
+		var text strings.Builder
+		for _, n := range para.Content {
+			text.WriteString(n.Text)
+		}
+		got = append(got, text.String())
+	}
+	testutil.Equal(t, strings.Join(got, "|"), strings.Join(want, "|"))
+}
+
 // Only text nodes are marked: a link keeps its query string as it was stored.
 func TestFromConfluenceStorage_LiteralEntityMarkerStaysOutOfLinks(t *testing.T) {
 	t.Parallel()

@@ -1,0 +1,31 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "events_"
+        },
+        {
+          "type": "text",
+          "text": "paused_"
+        },
+        {
+          "type": "text",
+          "text": "at column and snake_"
+        },
+        {
+          "type": "text",
+          "text": "case_"
+        },
+        {
+          "type": "text",
+          "text": "name"
+        }
+      ]
+    }
+  ]
+}

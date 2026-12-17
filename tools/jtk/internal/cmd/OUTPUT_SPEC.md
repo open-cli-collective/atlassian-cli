@@ -11,7 +11,7 @@ This document declares `jtk` output shapes, flag semantics, and formatting conve
 
 3. **Additional fields are explicit.** Commands with CSV `--fields` support fetch and render only the requested supported fields while retaining the primary identifier.
 
-4. **JSON is reserved for round-trip payloads.** `automation export` is the only resource command that emits JSON — it writes directly to stdout, bypassing the global flag system. The control-plane `set-credential --json` envelope is the sole other exception; every other command produces text.
+4. **JSON is reserved for round-trip payloads.** `automation export` is the only resource command that emits JSON — it writes directly to stdout, bypassing the global flag system. The control-plane `set-credential --json` envelope is the sole other exception; every other command produces text. `--body-format adf` on `issues get` and `comments list` puts a body's stored ADF JSON, the round-trip payload `--description` and `--body` accept, inside their text output.
 
 5. **The tool knows the instance.** A one-time `jtk init` plus daily cache refresh lets jtk resolve custom fields, users, project types, statuses, link types, and workflow transitions without per-command API calls.
 
@@ -22,7 +22,8 @@ This document declares `jtk` output shapes, flag semantics, and formatting conve
 | Default | *(none)* | Contextually-rich human + agent text. Stable format. |
 | Field projection | `--fields <csv>` | Selects supported output fields explicitly. |
 | Full text | `--fulltext` | Disables body/value truncation without changing fields. |
-| Identifier | `--id` | Emits only the primary identifier and takes precedence over `--fulltext` and `--fields` (projection is bypassed entirely, including transitions list --fields). |
+| Body format | `--body-format text\|markdown\|adf` | On `issues get` and `comments list`: prints descriptions and comment bodies as truncated plain text (`text`, default), as Markdown (`markdown`), or as their ADF JSON as Jira returned it, on one line (`adf`). `markdown` and `adf` print the whole body, take a single issue key, and cannot be combined with `--fields` (or `--custom-fields` on `issues get`). |
+| Identifier | `--id` | Emits only the primary identifier and takes precedence over `--fulltext`, `--body-format` and `--fields` (projection is bypassed entirely, including transitions list --fields). |
 | Export | implicit on `automation export` | Round-trip JSON for business-rule import/export. |
 
 `transitions list --fields` is the exception: it is a Boolean flag, not a CSV projection. It fetches required transition fields and adds the optional columns:
@@ -58,6 +59,7 @@ ID | NAME | TO_STATUS | STATUS_CATEGORY | HAS_SCREEN | CONDITIONAL | REQUIRED_FI
 - Descriptions and comment bodies truncate in default mode
 - Truncation trailer: `[truncated — use --fulltext for complete body]`
 - `--fulltext` disables truncation only; it never adds fields or columns
+- `--body-format markdown` and `--body-format adf` bodies are never truncated: cut Markdown loses its syntax and cut ADF is not JSON
 
 ### Mutations: post-state output
 
@@ -201,6 +203,31 @@ patterns...
 
 Labels/Components rows appear only when non-empty. Custom fields selected during `jtk init` (e.g., Team) appear when non-null.
 
+**`issues get MON-4810 --body-format markdown`:** the default view with the whole description as Markdown, last. Everything after the `Description:` line is the description:
+```
+MON-4810  Audit and remediate accessibility issues on CapOne-specific surfaces
+Status: In Code Review   Type: SDLC   Priority: Medium   Points: 5
+Assignee: Aaron Wong   Updated: 2026-04-16
+
+Description:
+Perform an **accessibility-focused** review across the [CapOne surfaces](https://example.com/capone).
+
+## Scope
+
+1. `packages/legacy/app`
+2. Banker Portal
+```
+
+Markdown passed back to `issues update --description` gives the same document for everything Markdown can write. Content with no Markdown form prints as text: a mention, status or emoji its text, a date as `YYYY-MM-DD`, a smart link as `<url>`; a panel, expand or other container prints its content; images, files and macros print nothing. Text Markdown would read as syntax is backslash-escaped.
+
+**`issues get MON-4810 --body-format adf`:** the same view with the description's ADF JSON as Jira returned it, on one line; `issues update --description` accepts it as a raw ADF document:
+```
+Description:
+{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Perform an "}, ...]}]}
+```
+
+With either format, `issues get` takes a single issue key and rejects `--fields` and `--custom-fields`. An issue without a description has no `Description:` section.
+
 **`issues history MON-4810`** — default:
 ```
 ID | CREATED | AUTHOR | FIELD | FROM | TO
@@ -296,6 +323,20 @@ Board: 23 (MON board)
 ID | AUTHOR | CREATED | BODY
 21242 | Aaron Wong | 2026-04-16 | Short audit conclusion after the current code changes: The major source-level accessibility findings on CapOne-specific surfaces appear to be addressed or materially improv...
 ```
+
+**`comments list MON-4810 --body-format markdown`:** one block per comment instead of a table row, in the shape `comments add` prints: a header line, then the whole body as Markdown (rendered as for `issues get`), with a blank line between comments. A table cannot carry these bodies: a cell holds one line, and its pipes are escaped.
+```
+MON-4810 #21242 — Aaron Wong, 2026-04-16
+Short audit conclusion after the current code changes:
+
+- The major source-level findings are **addressed**.
+- See [PR 14](https://github.com/org/repo/pull/14).
+
+MON-4810 #21243 — Rian Stockbower, 2026-04-17
+Thanks, merging.
+```
+
+**`comments list MON-4810 --body-format adf`:** the same blocks with each body's ADF JSON as Jira returned it, one line per body. `--fields` is rejected with either format; the continuation line still goes to stderr.
 
 **`comments list MON-4810 --fulltext`:** the same table with body truncation disabled:
 ```

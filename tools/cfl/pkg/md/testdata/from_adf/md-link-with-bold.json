@@ -1,0 +1,38 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "x",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://x.y"
+              }
+            },
+            {
+              "type": "strong"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " y",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://x.y"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

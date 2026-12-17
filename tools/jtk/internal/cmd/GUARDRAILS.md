@@ -71,13 +71,14 @@ The rule is role-based, not type-based. The same entity type appears positionall
 
 ### 3.1 Output-shape flags
 
-The output flags `--id`, `--fulltext`, and command-local `--fields` control how results render.
+The output flags `--id`, `--fulltext`, and command-local `--fields` and `--body-format` control how results render.
 
 - **`--id`** — emit only primary identifiers. Overrides `--fulltext`. The contract: machine-friendly output, one identifier per line, suitable for piping into `xargs`.
 - **`--fulltext`** — disable truncation of prose cells.
 - **`--fields <csv>`** — explicit column selection. Replaces the default fields while retaining the primary identifier column. Accepts header labels, Jira field IDs, or human names; the flag handles input normalization.
+- **`--body-format text|markdown|adf`** — on commands that print a rich-text body (`issues get`, `comments list`), how the body prints: truncated plain text (`text`, the default), Markdown, or the ADF JSON as Jira returned it, on one line. `markdown` and `adf` print the whole body, so they never truncate, and print it where nothing follows it: last in a detail view, or one block per item instead of a table row. They do not combine with `--fields`. The name and the error for an unknown value match `cfl page view --body-format`.
 
-**Mental model:** there is a compact default set → `--fields` explicitly selects supported fields → `--id` short-circuits to identifiers only. `--fulltext` changes truncation only.
+**Mental model:** there is a compact default set → `--fields` explicitly selects supported fields → `--id` short-circuits to identifiers only. `--fulltext` changes truncation only. `--body-format` changes how a body is written, not which fields are shown.
 
 New list/get commands support the flags that fit their output. Output-shape flags are always long-only.
 
@@ -147,7 +148,7 @@ These bind to specific scopes. Don't reuse them for unrelated purposes.
 
 ### 4.4 No shorts for these
 
-- Output-shape flags (`--fields`, `--fulltext`, `--id`)
+- Output-shape flags (`--fields`, `--fulltext`, `--id`, `--body-format`)
 - Pagination cursors (`--next-page-token`)
 - Safety flags (`--force`)
 - Boolean toggles (`--unassign`, `--notify`, `--wait`, `--compact`, `--show-components`, `--custom-fields`, etc.)

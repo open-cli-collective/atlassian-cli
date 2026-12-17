@@ -1,0 +1,31 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "List"
+        },
+        {
+          "type": "text",
+          "text": "\u003cString\u003e"
+        },
+        {
+          "type": "text",
+          "text": " is fine and "
+        },
+        {
+          "type": "text",
+          "text": "\u003cticket-key\u003e"
+        },
+        {
+          "type": "text",
+          "text": " too"
+        }
+      ]
+    }
+  ]
+}

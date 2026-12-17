@@ -1,6 +1,7 @@
 package api //nolint:revive // package name is intentional
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -183,8 +184,9 @@ func NewADFDocument(text string) *ADFDocument {
 
 // Description can be either a string (Agile API) or ADF document (REST API v3)
 type Description struct {
-	Text string       // Plain text (from string or extracted from ADF)
-	ADF  *ADFDocument // Original ADF document if available
+	Text string          // Plain text (from string or extracted from ADF)
+	ADF  *ADFDocument    // Original ADF document if available
+	Raw  json.RawMessage // The ADF document's JSON as Jira returned it, on one line
 }
 
 // UnmarshalJSON handles both string and ADF document formats
@@ -199,7 +201,11 @@ func (d *Description) UnmarshalJSON(data []byte) error {
 	// Try as ADF document
 	var doc ADFDocument
 	if err := json.Unmarshal(data, &doc); err == nil {
-		d.ADF = &doc
+		raw, err := compactJSON(data)
+		if err != nil {
+			return err
+		}
+		d.ADF, d.Raw = &doc, raw
 		d.Text = doc.ToPlainText()
 		return nil
 	}
@@ -387,9 +393,46 @@ type Comment struct {
 	ID         string             `json:"id"`
 	Author     User               `json:"author"`
 	Body       *ADFDocument       `json:"body"`
+	BodyRaw    json.RawMessage    `json:"-"` // The body's ADF JSON as Jira returned it, on one line
 	Created    string             `json:"created"`
 	Updated    string             `json:"updated"`
 	Visibility *CommentVisibility `json:"visibility,omitempty"`
+}
+
+// UnmarshalJSON decodes a comment and keeps its body's JSON in BodyRaw.
+func (c *Comment) UnmarshalJSON(data []byte) error {
+	type plain Comment
+	aux := struct {
+		*plain
+		Body json.RawMessage `json:"body"`
+	}{plain: (*plain)(c)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return fmt.Errorf("unmarshaling comment: %w", err)
+	}
+	c.Body, c.BodyRaw = nil, nil
+	if len(aux.Body) == 0 || string(aux.Body) == "null" {
+		return nil
+	}
+	var doc ADFDocument
+	if err := json.Unmarshal(aux.Body, &doc); err != nil {
+		return fmt.Errorf("unmarshaling comment body: %w", err)
+	}
+	raw, err := compactJSON(aux.Body)
+	if err != nil {
+		return err
+	}
+	c.Body, c.BodyRaw = &doc, raw
+	return nil
+}
+
+// compactJSON returns a copy of data without insignificant whitespace, so a
+// document prints on one line; its tokens stay exactly as received.
+func compactJSON(data []byte) (json.RawMessage, error) {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, data); err != nil {
+		return nil, fmt.Errorf("compacting ADF JSON: %w", err)
+	}
+	return buf.Bytes(), nil
 }
 
 // Field represents a Jira field definition

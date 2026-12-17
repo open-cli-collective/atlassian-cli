@@ -1,0 +1,19 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "signal~webapp"
+        },
+        {
+          "type": "text",
+          "text": "~frontend and ~~not struck~~"
+        }
+      ]
+    }
+  ]
+}

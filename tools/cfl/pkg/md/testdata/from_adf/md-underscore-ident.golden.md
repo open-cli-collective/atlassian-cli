@@ -1,0 +1,1 @@
+events_paused_at column and snake_case_name

@@ -1,0 +1,67 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hi "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "5b10ac8d82e05b22cc7d4ef5",
+            "text": "@Jane Doe",
+            "accessLevel": ""
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "emoji",
+          "attrs": {
+            "shortName": ":smile:",
+            "id": "1f604",
+            "text": "😄"
+          }
+        },
+        {
+          "type": "text",
+          "text": " status "
+        },
+        {
+          "type": "status",
+          "attrs": {
+            "text": "IN PROGRESS",
+            "color": "blue",
+            "localId": "abc"
+          }
+        },
+        {
+          "type": "text",
+          "text": " due "
+        },
+        {
+          "type": "date",
+          "attrs": {
+            "timestamp": "1767225600000"
+          }
+        },
+        {
+          "type": "text",
+          "text": " see "
+        },
+        {
+          "type": "inlineCard",
+          "attrs": {
+            "url": "https://example.atlassian.net/browse/PROJ-9"
+          }
+        }
+      ]
+    }
+  ]
+}

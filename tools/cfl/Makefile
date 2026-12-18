@@ -9,9 +9,12 @@ LDFLAGS := -ldflags "-s -w \
 	-X github.com/open-cli-collective/atlassian-go/version.Commit=$(COMMIT) \
 	-X github.com/open-cli-collective/atlassian-go/version.BuildDate=$(DATE)"
 
+include ../../make/sign-local.mk
+
 # Build the binary
 build:
 	go build $(LDFLAGS) -o bin/$(BINARY) ./cmd/cfl
+	$(call sign-local,bin/$(BINARY),$(BINARY))
 
 # Run all tests with race detection
 test:

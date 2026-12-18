@@ -9,8 +9,11 @@ LDFLAGS=-ldflags "-X github.com/open-cli-collective/atlassian-go/version.Version
 	-X github.com/open-cli-collective/atlassian-go/version.Commit=$(COMMIT) \
 	-X github.com/open-cli-collective/atlassian-go/version.BuildDate=$(BUILD_DATE)"
 
+include ../../make/sign-local.mk
+
 build:
 	go build $(LDFLAGS) -o bin/$(BINARY_NAME) ./cmd/jtk
+	$(call sign-local,bin/$(BINARY_NAME),$(BINARY_NAME))
 
 test:
 	go test -race -v ./...

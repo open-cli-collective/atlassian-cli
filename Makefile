@@ -9,10 +9,14 @@ check: tidy lint test build
 
 all: check
 
+include make/sign-local.mk
+
 # Build all binaries into bin/
 build:
 	go build -v -o bin/cfl ./tools/cfl/cmd/cfl
+	$(call sign-local,bin/cfl,cfl)
 	go build -v -o bin/jtk ./tools/jtk/cmd/jtk
+	$(call sign-local,bin/jtk,jtk)
 
 # Run tests with race detector
 test:
@@ -36,9 +40,11 @@ tidy:
 # Build individual tools to bin/
 build-cfl:
 	go build -v -o bin/cfl ./tools/cfl/cmd/cfl
+	$(call sign-local,bin/cfl,cfl)
 
 build-jtk:
 	go build -v -o bin/jtk ./tools/jtk/cmd/jtk
+	$(call sign-local,bin/jtk,jtk)
 
 test-shared:
 	go test -v -race -coverprofile=coverage-shared.out ./shared/...

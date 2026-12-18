@@ -5,7 +5,8 @@
 # the build with no certificate or when codesign fails; fails on a missing
 # binary. LOCAL_CODESIGN_IDENTITY picks a certificate by name or SHA-1.
 # A signed build inherits earlier Keychain grants: build unreviewed code with
-# plain `go build`, since only a trusted Makefile honors LOCAL_CODESIGN=0.
+# `go build` and this Makefile's GOFLAGS, since only a trusted Makefile honors
+# LOCAL_CODESIGN=0.
 # See cli-common docs/distribution.md.
 define sign-local
 @[ -f "$(1)" ] || { echo "error: $(1) not found; fix the path passed to sign-local" >&2; exit 1; }; \

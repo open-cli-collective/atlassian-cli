@@ -1,0 +1,38 @@
+name: package
+description: Run the package checks on macOS
+inputs:
+  parameters:
+    description: Matrix values
+    default: '{}'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16   # v6.5.0
+      with:
+        go-version-file: ${{ fromJSON(inputs.parameters).go-mod }}
+      # Production release automation temporarily supplies a SemVer tag for
+      # cfl-v*/jtk-v* tags. Mirror that normalization in this snapshot check.
+    - name: Set SemVer tag for monorepo snapshot
+      run: git tag v0.0.0-arch-smoke
+      shell: bash
+    - uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94   # v7.2.3
+      with:
+        version: v2.19.0
+        args: release --snapshot --clean --skip=before --config ${{ fromJSON(inputs.parameters).config }}
+      env:
+        GORELEASER_CURRENT_TAG: v0.0.0-arch-smoke
+    - name: Verify both Arch architectures were rendered
+      shell: bash
+      run: |
+        set -euo pipefail
+        for arch in amd64 arm64; do
+          packages=(dist/*"${arch}.pkg.tar.zst")
+          test "${#packages[@]}" -eq 1
+          test -f "${packages[0]}"
+        done
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
+      with:
+        name: arch-${{ fromJSON(inputs.parameters).package }}
+        path: dist/*.pkg.tar.zst
+        if-no-files-found: error
+

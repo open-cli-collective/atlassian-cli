@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # Standard keyring opt-out tags (cli-common working-with-secrets.md §1.10).
 env:
@@ -11,6 +12,7 @@ env:
 
 jobs:
   detect-changes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     outputs:
       cfl: ${{ steps.filter.outputs.cfl }}
@@ -219,7 +221,7 @@ jobs:
   # required check with nothing verified.
   build-test-cfl:
     needs: [detect-changes, build-test-cfl-run]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -231,7 +233,7 @@ jobs:
 
   build-test-jtk:
     needs: [detect-changes, build-test-jtk-run]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -243,7 +245,7 @@ jobs:
 
   lint-cfl:
     needs: [detect-changes, lint-cfl-run]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -255,7 +257,7 @@ jobs:
 
   lint-jtk:
     needs: [detect-changes, lint-jtk-run]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -267,7 +269,7 @@ jobs:
 
   identity-check-cfl:
     needs: [detect-changes, identity-check-cfl-run]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -279,7 +281,7 @@ jobs:
 
   identity-check-jtk:
     needs: [detect-changes, identity-check-jtk-run]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

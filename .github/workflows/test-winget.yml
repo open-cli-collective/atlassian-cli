@@ -2,6 +2,7 @@ name: Test Winget Manifests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'tools/*/packaging/winget/**'
       - '.github/workflows/test-winget.yml'
@@ -12,6 +13,7 @@ on:
 
 jobs:
   test-cfl:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +72,7 @@ jobs:
           Write-Host "Manifest validation passed!"
 
   test-jtk:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
